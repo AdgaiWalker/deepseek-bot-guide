@@ -1,0 +1,57 @@
+:root {
+  --ifm-color-primary: #1d59a6;
+  --ifm-color-primary-dark: #184b8c;
+  --ifm-color-primary-darker: #164482;
+  --ifm-color-primary-darkest: #123669;
+  --ifm-color-primary-light: #2368bf;
+  --ifm-color-primary-lighter: #2d71c8;
+  --ifm-color-primary-lightest: #548bd6;
+  --ifm-font-family-base: Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --ifm-navbar-height: 64px;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #90bbf4;
+  --ifm-color-primary-dark: #6da5ec;
+  --ifm-color-primary-darker: #619ce8;
+  --ifm-color-primary-darkest: #307cd8;
+  --ifm-color-primary-light: #a9cbf7;
+  --ifm-color-primary-lighter: #b8d4f9;
+  --ifm-color-primary-lightest: #e1ecfc;
+}
+
+.navbar {
+  --ifm-navbar-shadow: none;
+  border-bottom: 1px solid var(--ifm-toc-border-color);
+}
+
+.header-github-link::before {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  vertical-align: middle;
+  background: currentColor;
+  mask: url('/img/github.svg') center / contain no-repeat;
+  content: '';
+}
+
+@media (min-width: 768px) {
+  .navbar__items--right > .header-github-link {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+.footer {
+  --ifm-footer-background-color: var(--ifm-background-color);
+  --ifm-footer-color: var(--ifm-color-content-secondary);
+  padding-block: 1.75rem;
+  border-top: 1px solid var(--ifm-toc-border-color);
+}
+
+.footer a {
+  color: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

@@ -1,16 +1,28 @@
 {
   "name": "deepseek-bot-guide",
   "private": true,
-  "type": "module",
+  "packageManager": "pnpm@12.15.0",
   "engines": {
     "node": "24.x"
   },
   "scripts": {
-    "dev": "vitepress dev docs --host 127.0.0.1",
-    "build": "vitepress build docs",
-    "preview": "vitepress preview docs"
+    "start": "docusaurus start --host 127.0.0.1 --no-open",
+    "build": "docusaurus build",
+    "serve": "docusaurus serve --host 127.0.0.1 --no-open",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@mdx-js/react": "^3.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "vitepress": "1.6.4"
+    "@docusaurus/tsconfig": "3.10.2",
+    "@docusaurus/types": "3.10.2",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
   }
 }

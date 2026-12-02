@@ -19,6 +19,17 @@
   padding-bottom: 82px;
 }
 
+@media (768px <= width < 1280px) {
+  .VPNavBar .VPNavBarSocialLinks {
+    display: flex;
+    align-items: center;
+  }
+
+  .VPNavBarExtra .group:has(> .social-links) {
+    display: none;
+  }
+}
+
 @media (min-width: 960px) {
   .VPHome .VPHero {
     padding-top: calc(var(--vp-nav-height) + 126px);

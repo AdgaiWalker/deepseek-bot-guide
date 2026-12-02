@@ -9,7 +9,8 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '安装指引', link: '/start/install' },
-      { text: '首课框架', link: '/start/first-task' }
+      { text: '首课框架', link: '/start/first-task' },
+      { text: 'GitHub 源码', link: 'https://github.com/AdgaiWalker/deepseek-bot-guide' }
     ],
     sidebar: {
       '/start/': [{

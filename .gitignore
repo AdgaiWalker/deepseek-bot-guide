@@ -3,3 +3,5 @@
 /.docusaurus/
 /docs/.vitepress/
 .DS_Store
+/static/tasks/
+/src/generated/

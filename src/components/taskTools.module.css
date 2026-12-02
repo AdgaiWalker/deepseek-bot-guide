@@ -1,0 +1,51 @@
+.tools {
+  margin-block: 1.25rem;
+  padding: 1rem;
+  border: 1px solid var(--ifm-toc-border-color);
+  border-radius: 0.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem 1rem;
+}
+
+.status {
+  margin-block: 0.5rem;
+}
+
+.status:empty {
+  margin: 0;
+}
+
+.tools details {
+  margin-block: 0.75rem 0;
+}
+
+.prompt {
+  width: 100%;
+  min-height: 12rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  resize: vertical;
+  color: inherit;
+  background: var(--ifm-background-color);
+  border: 1px solid var(--ifm-color-emphasis-400);
+  border-radius: 0.25rem;
+  font: inherit;
+}
+
+.checklist {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.checklist li + li {
+  margin-top: 0.5rem;
+}
+
+.checklist input {
+  accent-color: var(--ifm-color-primary);
+}

@@ -1,8 +1,15 @@
 ﻿# DeepSeek Bot 新手指南
 
-> 目前可查阅桌面版安装和模型配置入口。
+> 桌面版安装与用公开资料推进决策的第一课。
 
 ## 安装
 
 - [安装指引](./start/install): 下载桌面版、配置一个模型并确认能收到回复。
 - [官方发布页](https://github.com/Fei-Craft/DS-Bot/releases/latest): 获取正式版本的桌面安装包。
+
+## 第一课
+
+- [教程](./start/first-task): 人读版本，含纠偏练习和验收方法。
+- [首课完整派单](./tasks/first-assignment.md): 用于试跑首课，包含硬条件和三份资料。
+- [通用空白派单](./tasks/compare-sources.md): 用户提供自己的决定与材料时使用。
+- [验收清单](./tasks/review-checklist.md): 逐项核对结果并决定下一步。

@@ -20,7 +20,7 @@ export default function Home() {
             安装指引
           </Link>
           <Link className="button button--secondary" to="/start/first-task">
-            首课框架
+            第一课
           </Link>
         </div>
       </main>

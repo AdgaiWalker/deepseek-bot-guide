@@ -6,10 +6,10 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "docusaurus start --host 127.0.0.1 --no-open",
-    "build": "docusaurus build",
+    "start": "node scripts/prepare-content.mjs && docusaurus start --host 127.0.0.1 --no-open",
+    "build": "node scripts/prepare-content.mjs && docusaurus build",
     "serve": "docusaurus serve --host 127.0.0.1 --no-open",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node scripts/prepare-content.mjs && tsc --noEmit"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

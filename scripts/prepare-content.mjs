@@ -1,0 +1,53 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+
+const root = new URL('../', import.meta.url);
+const content = new URL('content/', root);
+const caseUrl = process.argv[2] ? new URL(process.argv[2], root) : new URL('first-case.md', content);
+
+function parseCase(text) {
+  const sections = new Map();
+  for (const [, heading, body] of text.matchAll(/^## ([^\r\n]+)\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)) {
+    if (sections.has(heading)) throw new Error(`重复章节或来源编号 ${heading}`);
+    sections.set(heading, body.trim());
+  }
+  for (const field of ['决定', '硬条件', '案例出处']) {
+    if (!sections.get(field)) throw new Error(`案例缺少必填字段 ${field}`);
+  }
+  const sources = [...sections.keys()].filter(key => key.startsWith('资料 '));
+  if (sources.length !== 3 || !['A', 'B', 'C'].every(id => sections.get(`资料 ${id}`))) {
+    throw new Error('首课必须包含三份非空的资料 A、B、C');
+  }
+  for (const name of sources) {
+    if (!/\]\(https:\/\//.test(sections.get(name))) throw new Error(`${name} 缺少原文链接`);
+  }
+  return sections;
+}
+
+const fields = parseCase(await readFile(caseUrl, 'utf8'));
+const template = await readFile(new URL('compare-sources.md', content), 'utf8');
+const checklist = await readFile(new URL('review-checklist.md', content), 'utf8');
+const slots = {
+  decision: fields.get('决定'),
+  constraints: fields.get('硬条件'),
+  sources: ['预期材料为 A、B、C。', ...['A', 'B', 'C'].map(id => `## 资料 ${id}\n\n${fields.get(`资料 ${id}`)}`)].join('\n\n'),
+};
+for (const key of Object.keys(slots)) {
+  if (template.split(`{{${key}}}`).length !== 2) throw new Error(`通用模板必须恰好包含一个占位符 ${key}`);
+}
+const example = template.replace(/\{\{(decision|constraints|sources)\}\}/g, (_, name) => slots[name]);
+if (/\{\{[\s\S]*?\}\}/.test(example)) throw new Error('首课派单仍含未替换的占位符');
+
+const texts = {
+  'first-assignment': example,
+  'compare-sources': template.replace(/\{\{decision\}\}/g, '【填写要做的决定】')
+    .replace(/\{\{constraints\}\}/g, '【填写会改变选择的条件】')
+    .replace(/\{\{sources\}\}/g, '【粘贴资料链接或摘记，并给每份资料编号】'),
+  'review-checklist': checklist,
+};
+const publicDir = new URL('static/tasks/', root);
+const generatedDir = new URL('src/generated/', root);
+await Promise.all([mkdir(publicDir, { recursive: true }), mkdir(generatedDir, { recursive: true })]);
+await Promise.all([
+  ...Object.entries(texts).map(([name, text]) => writeFile(new URL(`${name}.md`, publicDir), text)),
+  writeFile(new URL('tasks.json', generatedDir), `${JSON.stringify(texts, null, 2)}\n`),
+]);

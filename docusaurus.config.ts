@@ -31,7 +31,7 @@ const config: Config = {
       title: 'DeepSeek Bot 新手指南',
       items: [
         {to: '/start/install', label: '安装指引', position: 'right'},
-        {to: '/start/first-task', label: '首课框架', position: 'right'},
+        {to: '/start/first-task', label: '第一课', position: 'right'},
         {
           href: 'https://github.com/AdgaiWalker/deepseek-bot-guide',
           position: 'right',

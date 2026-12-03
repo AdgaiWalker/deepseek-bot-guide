@@ -6,10 +6,11 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "node scripts/prepare-content.mjs && docusaurus start --host 127.0.0.1 --no-open",
-    "build": "node scripts/prepare-content.mjs && docusaurus build",
+    "start": "node scripts/prepare-content.mts && docusaurus start --host 127.0.0.1 --no-open",
+    "build": "node scripts/prepare-content.mts && docusaurus build",
     "serve": "docusaurus serve --host 127.0.0.1 --no-open",
-    "typecheck": "node scripts/prepare-content.mjs && tsc --noEmit"
+    "typecheck": "node scripts/prepare-content.mts && tsc --noEmit",
+    "test": "node --test scripts/prepare-content.test.mts"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
@@ -21,6 +22,7 @@
   "devDependencies": {
     "@docusaurus/tsconfig": "3.10.2",
     "@docusaurus/types": "3.10.2",
+    "@types/node": "24.19.2",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "typescript": "5.9.3"

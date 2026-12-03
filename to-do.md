@@ -21,13 +21,14 @@
 - [x] **F06 保留 AI 索引**。`/llms.txt` 返回 UTF-8 纯文本，浏览器可读中文，索引原样进入 `build/`。首课任务未生成时相应地址返回 404。
 - [x] **F07 验证生产构建**。`pnpm typecheck` 和 `pnpm build` 通过。`build/` 有首页、两篇文档、图标、响应头和 404 页面。生产预览的缺失地址返回真实 404。
 
-`pnpm-workspace.yaml` 记录了跳过 `core-js` 安装提示脚本的决定。内容生成脚本可以继续使用 `.mjs`，Docusaurus 3 的站点根 `package.json` 沿用框架的默认模块模式。 [pnpm 构建脚本设置](https://pnpm.io/cli/approve-builds) · [Docusaurus 模块模式说明](https://github.com/facebook/docusaurus/discussions/11326)
+`pnpm-workspace.yaml` 记录了跳过 `core-js` 安装提示脚本的决定。内容生成和测试使用 TypeScript `.mts` 文件，由 Node.js 24 直接运行。 [pnpm 构建脚本设置](https://pnpm.io/cli/approve-builds) · [Node.js TypeScript 支持](https://nodejs.org/docs/latest-v24.x/api/typescript.html)
 
 在仓库根目录复现构建。
 
 ```sh
 CI=1 pnpm install --frozen-lockfile
 pnpm typecheck
+pnpm test
 pnpm build
 pnpm serve --port 4780
 ```
@@ -55,7 +56,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4780/__missing__.md
 
 ## P1 内容构建和交互
 
-- [x] **B01 生成首课完整派单**。依赖 C01 至 C04 和 C07。在 `scripts/prepare-content.mjs` 把案例填进模板的对应位置。验收时生成的 `first-assignment.md` 包含完整任务和 A、B、C 三份来源，能直接粘贴给 Bot。
+- [x] **B01 生成首课完整派单**。依赖 C01 至 C04 和 C07。在 `scripts/prepare-content.mts` 把案例填进模板的对应位置。验收时生成的 `first-assignment.md` 包含完整任务和 A、B、C 三份来源，能直接粘贴给 Bot。
 - [x] **B02 拦截无效示范输入**。依赖 B01。验收用例覆盖缺必填字段、少于三份资料、来源编号重复和残留占位符。每个用例独立触发非零退出，错误信息能定位要修的字段。
 - [x] **B03 生成公开文件和组件数据**。依赖 B01、C07、C08。交付 `static/tasks/` 的三份 Markdown 及 `src/generated/tasks.json`。验收时逐个比较 JSON 解码正文与相应 Markdown 文件，内容一致。连续生成两次结果相同。
 - [x] **B04 接入标准构建命令**。依赖 B02、B03。让 `pnpm start` 和 `pnpm build` 在 Docusaurus 启动前生成资料。验收时在干净检出中以锁定依赖执行 `pnpm build`，三份任务文件均进入 `build/tasks/`，生成文件无需手工修改。

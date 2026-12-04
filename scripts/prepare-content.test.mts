@@ -16,6 +16,9 @@ function fixture(t: TestContext) {
   mkdirSync(join(dir, 'scripts'));
   cpSync(join(root, generator), join(dir, generator));
   cpSync(join(root, 'content'), join(dir, 'content'), {recursive: true});
+  mkdirSync(join(dir, 'docs'));
+  cpSync(join(root, 'docs', 'install.mdx'), join(dir, 'docs', 'install.mdx'));
+  cpSync(join(root, 'docs', 'first-task.mdx'), join(dir, 'docs', 'first-task.mdx'));
   return {
     run: () => spawnSync(process.execPath, [generator], {cwd: dir, encoding: 'utf8'}),
     read: (path: string) => readFileSync(join(dir, path), 'utf8'),
@@ -38,6 +41,21 @@ test('每个公开文件与组件正文一致且可重复生成', t => {
     assert.match(data['first-assignment'], /预期材料为 A、B、C/);
     assert.doesNotMatch(data['first-assignment'], /\{\{/);
     assert.doesNotMatch(data['compare-sources'], /三份资料|A、B、C/);
+    for (const name of ['first-assignment', 'compare-sources']) {
+      assert.match(data[name], /只用公开或脱敏材料。请勿提供、索要或转述明文密码、API 密钥、私钥或验证码。/);
+    }
+    const pages: Record<string, string> = JSON.parse(f.read('src/generated/doc-pages.json'));
+    assert.match(pages.install, /^# 安装指引\n/);
+    assert.match(pages.install, /## 确认能收到回复\n/);
+    assert.match(pages.install, /\]\(https:\/\/goodloop\.si\/start\/first-task\)/);
+    assert.match(pages['first-task'], /^# 对照三份资料，做一个决定\n/);
+    assert.match(pages['first-task'], /### 查看示范交付\n/);
+    for (const text of Object.values(data)) {
+      assert.ok(pages['first-task'].includes(text.replace(/^# 验收清单\n/m, '').trim()));
+    }
+    for (const page of Object.values(pages)) {
+      assert.doesNotMatch(page, /<\/?(?:CopyPage|CopyPrompt|ReviewChecklist|details|summary)\b|\{\/\*/);
+    }
     if (i === 0) firstRun = data;
     else assert.deepEqual(data, firstRun);
   }

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
 const content = new URL('content/', root);
@@ -50,10 +50,33 @@ const texts = {
     .replace(/\{\{sources\}\}/g, '【粘贴资料链接或摘记，并给每份资料编号】'),
   'review-checklist': checklist,
 };
+const docFiles = (await readdir(new URL('docs/', root))).filter(file => /\.mdx?$/.test(file)).sort();
+const docPages = Object.fromEntries(await Promise.all(docFiles.map(async file => {
+  const name = file.replace(/\.mdx?$/, '');
+  const source = await readFile(new URL(`docs/${file}`, root), 'utf8');
+  const start = source.search(/^# /m);
+  if (start < 0) throw new Error(`文档 ${name} 缺少文章标题`);
+
+  const markdown = source.slice(start)
+    .replace(/^<\/(?:CopyPage|details)>[ \t]*\r?$/gm, '')
+    .replace(/^<details>[ \t]*\r?$/gm, '')
+    .replace(/^<summary>(.+)<\/summary>[ \t]*\r?$/gm, '### $1')
+    .replace(/[ \t]*\{\/\*\s*#[\w-]+\s*\*\/\}/g, '')
+    .replace(/\]\(\/(?!\/)/g, '](https://goodloop.si/')
+    .replace(/^<CopyPrompt name="(first-assignment|compare-sources)" label="([^"]+)" \/>[ \t]*\r?$/gm,
+      (_, key: 'first-assignment' | 'compare-sources', label: string) =>
+        `### ${label}\n\n~~~markdown\n${texts[key].trim()}\n~~~`)
+    .replace(/^<ReviewChecklist \/>[ \t]*\r?$/gm, () => checklist.replace(/^# .+\r?\n/m, '').trim())
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd();
+  return [name, `${markdown}\n`];
+})));
+
 const publicDir = new URL('static/tasks/', root);
 const generatedDir = new URL('src/generated/', root);
 await Promise.all([mkdir(publicDir, { recursive: true }), mkdir(generatedDir, { recursive: true })]);
 await Promise.all([
   ...Object.entries(texts).map(([name, text]) => writeFile(new URL(`${name}.md`, publicDir), text)),
   writeFile(new URL('tasks.json', generatedDir), `${JSON.stringify(texts, null, 2)}\n`),
+  writeFile(new URL('doc-pages.json', generatedDir), `${JSON.stringify(docPages, null, 2)}\n`),
 ]);

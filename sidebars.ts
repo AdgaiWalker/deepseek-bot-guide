@@ -2,8 +2,10 @@ export default {
   guide: [
     {
       type: 'category',
-      label: '开始使用',
-      items: ['install', 'first-task'],
+      label: '入门',
+      items: ['first-task', 'install'],
     },
+    'apprentice',
+    'advanced',
   ],
 };

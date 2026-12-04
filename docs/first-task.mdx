@@ -1,29 +1,41 @@
+---
+title: 对照三份资料，做一个决定
+hide_title: true
+---
+
+import CopyPage from '@site/src/components/CopyPage';
 import CopyPrompt from '@site/src/components/CopyPrompt';
 import ReviewChecklist from '@site/src/components/ReviewChecklist';
 
+<CopyPage page="first-task">
+
 # 对照三份资料，做一个决定
+
+</CopyPage>
 
 有一批本地 Markdown 笔记，想继续编辑并保存回原路径。先试 Joplin 还是 Obsidian？
 
-这是一道根据公开求助改编的练习。做完你会得到一张能回原文核对的对照表，以及一个自己能验证的下一步。 [论坛原帖](https://discourse.joplinapp.org/t/question-how-do-i-work-on-local-files-load-save/39547)
-
 ## 明确想做的决定 {/* #define */}
 
-这次只决定先试哪个工具。硬条件是用现有文件夹和子目录，修改保存回原路径，无需额外装插件或逐条关联。
+硬条件是用现有文件夹和子目录，修改保存回原路径，无需额外装插件或逐条关联。
 
 ## 把任务交给 Bot {/* #assign */}
 
-复制下面的完整派单，在 DS Bot 里粘贴并发送。派单附有三份公开资料和对应段落的摘记。
+复制完整派单，在 DS Bot 里粘贴并发送。
+
+还没让 Bot 回过消息？先看[安装与连接](/start/install)。
+
+<CopyPrompt name="first-assignment" label="首课完整派单" />
+
+## 回原文核对判断 {/* #review */}
+
+拿到对照表后，用下面三份资料核对会改变选择的判断。这道练习根据公开求助改编。 [论坛原帖](https://discourse.joplinapp.org/t/question-how-do-i-work-on-local-files-load-save/39547)
 
 | 资料 | 去原文核对什么 |
 | --- | --- |
 | A · [Joplin 导入说明](https://joplinapp.org/help/apps/import_export/#importing-from-markdown-files) | 目录导入后形成的笔记本、子笔记本和笔记层级 |
 | B · [External File Sync 插件说明](https://joplinapp.org/plugins/plugin/cx.mccormick.syncnotes/) | Features 与 Usage 中写回原文件的条件 |
 | C · [Obsidian 存储方式](https://obsidian.md/help/data-storage) | 开头两段如何描述本地 Markdown 文件和文件夹 |
-
-<CopyPrompt name="first-assignment" label="复制首课完整派单" />
-
-## 回原文核对判断 {/* #review */}
 
 假设 Bot 回答「Joplin 可以导入目录，还支持把修改写回文件，所以满足硬条件」。先回到 B 的 Usage 找操作前提，再把这个问题发给 Bot。
 
@@ -52,4 +64,4 @@ import ReviewChecklist from '@site/src/components/ReviewChecklist';
 
 先把自己要做的决定写成一句话，再挑出一到两个能改变选择的条件。把你的材料填进去，沿用上面的清单复核结果。
 
-<CopyPrompt name="compare-sources" label="复制空白派单模板" />
+<CopyPrompt name="compare-sources" label="空白派单模板" />

@@ -1,6 +1,6 @@
-﻿# DeepSeek Bot 新手指南
+﻿# DIYBOT 工作手册
 
-> 桌面版安装与用公开资料推进决策的第一课。
+> 用 DeepSeek Bot 解决现实问题，从派单、验收到逐步组建 Bot 团队。
 
 ## 安装
 
@@ -13,3 +13,11 @@
 - [首课完整派单](./tasks/first-assignment.md): 用于试跑首课，包含硬条件和三份资料。
 - [通用空白派单](./tasks/compare-sources.md): 用户提供自己的决定与材料时使用。
 - [验收清单](./tasks/review-checklist.md): 逐项核对结果并决定下一步。
+
+## 继续实践
+
+- [学徒](./start/apprentice): 把跑通的任务做成可复用的派单。
+- [高手](./start/advanced): 让 Bot 分工执行、交接和复核。
+- [信息](./start/information): 查找账号、服务和运行条件。
+- [工具](./start/tools): 查找模板与工具。
+- [日志](./start/log): 查看影响团队工作的变化。

@@ -1,0 +1,102 @@
+.trigger {
+  display: flex;
+  min-block-size: 2.375rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--ifm-hover-overlay);
+  color: var(--ifm-color-content);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.shortcut {
+  margin-inline-start: 0.625rem;
+  color: var(--ifm-color-content-secondary);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.dialog {
+  position: fixed;
+  inset: min(16vh, 7rem) 0 auto;
+  inline-size: min(30rem, calc(100% - 2rem));
+  max-block-size: 74vh;
+  padding: 0;
+  border: 1px solid var(--ifm-toc-border-color);
+  border-radius: 0.75rem;
+  background: var(--ifm-background-surface-color);
+  color: var(--ifm-color-content);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.form {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--ifm-toc-border-color);
+}
+
+.input,
+.close {
+  border: 0;
+  border-radius: 0.375rem;
+  background: var(--ifm-hover-overlay);
+  color: inherit;
+  font: inherit;
+}
+
+.input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0.5rem 0.625rem;
+}
+
+.close {
+  padding: 0.5rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.results {
+  margin: 0;
+  padding: 0.375rem;
+  list-style: none;
+}
+
+.results a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  color: inherit;
+}
+
+.results a:hover,
+.results a:focus-visible {
+  background: var(--ifm-hover-overlay);
+}
+
+.empty {
+  margin: 0;
+  padding: 0.75rem;
+}
+
+@media (max-width: 996px) {
+  .trigger {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    justify-content: center;
+  }
+
+  .label,
+  .shortcut {
+    display: none;
+  }
+}

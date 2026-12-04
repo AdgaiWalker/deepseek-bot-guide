@@ -2,8 +2,8 @@ import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 
 const config: Config = {
-  title: 'DeepSeek Bot 新手指南',
-  tagline: '从安装 DeepSeek Bot 开始。',
+  title: 'DIYBOT 工作手册',
+  tagline: '把繁琐的工作交给 Bot，把精力留给探索。',
   url: 'https://goodloop.si',
   baseUrl: '/',
   trailingSlash: false,
@@ -28,10 +28,21 @@ const config: Config = {
   ],
   themeConfig: {
     navbar: {
-      title: 'DeepSeek Bot 新手指南',
+      title: 'DIYBOT 工作手册',
       items: [
-        {to: '/start/install', label: '安装指引', position: 'right'},
-        {to: '/start/first-task', label: '第一课', position: 'right'},
+        {type: 'search', position: 'left'},
+        {
+          label: 'Prompt 手册',
+          position: 'right',
+          items: [
+            {to: '/start/first-task', label: '入门', activeBaseRegex: '^/start/(first-task|install)/?$'},
+            {to: '/start/apprentice', label: '学徒'},
+            {to: '/start/advanced', label: '高手'},
+          ],
+        },
+        {to: '/start/information', label: '信息', position: 'right'},
+        {to: '/start/tools', label: '工具', position: 'right'},
+        {to: '/start/log', label: '日志', position: 'right'},
         {
           href: 'https://github.com/AdgaiWalker/deepseek-bot-guide',
           position: 'right',

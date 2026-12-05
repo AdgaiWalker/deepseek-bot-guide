@@ -2,10 +2,10 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import type {LoadContext, Plugin} from '@docusaurus/types';
 import {teamPreset} from '../../content/knowledge/team-preset';
-import {knowledgeMarkdown, type PublicKnowledge} from '../../src/knowledge/public';
+import {knowledgeMarkdown, type KnowledgePluginData, type PublicKnowledge} from '../../src/knowledge/public';
 
 const docsPlugin = 'docusaurus-plugin-content-docs';
-type DocsMetadata = {loadedVersions: Array<{docs: Array<{id: string; permalink: string}>}>};
+type DocsMetadata = {loadedVersions: Array<{docs: Array<{id: string; source: string; permalink: string}>}>};
 type Preset = typeof teamPreset;
 
 const allowedKinds = {
@@ -129,10 +129,13 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
     allContentLoaded({allContent, actions}) {
       const docs = allContent[docsPlugin]?.default as DocsMetadata | undefined;
       if (!docs) throw new Error('知识构建缺少 Docusaurus 文档元数据');
-      documentPaths = new Map(docs.loadedVersions.flatMap(version =>
-        version.docs.map(doc => [doc.id, doc.permalink])));
+      const documents = docs.loadedVersions.flatMap(version => version.docs);
+      documentPaths = new Map(documents.map(doc => [doc.id, doc.permalink]));
+      const documentPermalinks = Object.fromEntries(documents
+        .filter(doc => doc.source.startsWith('@site/docs/'))
+        .map(doc => [doc.source.slice('@site/docs/'.length).replace(/\.mdx?$/, ''), doc.permalink]));
       publicData = buildKnowledge(teamPreset, documentPaths, context.baseUrl);
-      actions.setGlobalData(publicData);
+      actions.setGlobalData({...publicData, documentPermalinks} satisfies KnowledgePluginData);
     },
     async postBuild({outDir}) {
       if (!publicData) throw new Error('知识构建缺少公开查询结果');

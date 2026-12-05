@@ -14,6 +14,8 @@ export type PublicKnowledge = {
   evidence: Evidence[];
 };
 
+export type KnowledgePluginData = PublicKnowledge & {documentPermalinks: Record<string, string>};
+
 export function knowledgeMarkdown(data: PublicKnowledge, entry: KnowledgeEntry, origin?: string) {
   const view = data.entries[entry];
   const url = (href: string) => origin ? new URL(href, origin).href : href;
@@ -26,7 +28,8 @@ export function knowledgeMarkdown(data: PublicKnowledge, entry: KnowledgeEntry, 
   const evidence = data.evidence.map(item =>
     `- [${item.title}](${url(item.href)}) · ${item.kind}。 ${item.coverage}`);
   return [
-    `## ${view.title}`, '', `适用范围：DS Bot ${data.version}，${data.engineLabel}。`, '',
+    `## ${view.title}`, '', `<!-- diybot-relation: ${view.relationId} -->`, '',
+    `适用范围：DS Bot ${data.version}，${data.engineLabel}。`, '',
     ...outline, `- [交接 Prompt 原文](${url(data.promptHref)})`, '',
     '### 按创建方式核对', '', ...cases, '',
     '### 证据及覆盖范围', '', ...evidence,

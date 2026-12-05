@@ -10,16 +10,18 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const generator = join('scripts', 'prepare-content.mts');
 type Transform = (markdown: string) => string;
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, advancedDirectory = '') {
   const dir = mkdtempSync(join(tmpdir(), 'ds-bot-content-'));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   mkdirSync(join(dir, 'scripts'));
   cpSync(join(root, generator), join(dir, generator));
   cpSync(join(root, 'content'), join(dir, 'content'), {recursive: true});
   mkdirSync(join(dir, 'docs'));
-  for (const name of ['install.mdx', 'first-task.mdx', 'advanced.mdx', 'log.mdx', 'review-bot.mdx']) {
+  for (const name of ['install.mdx', 'first-task.mdx', 'log.mdx', 'review-bot.mdx']) {
     cpSync(join(root, 'docs', name), join(dir, 'docs', name));
   }
+  mkdirSync(join(dir, 'docs', advancedDirectory), {recursive: true});
+  cpSync(join(root, 'docs/advanced.mdx'), join(dir, 'docs', advancedDirectory, 'advanced.mdx'));
   return {
     run: () => spawnSync(process.execPath, [generator], {cwd: dir, encoding: 'utf8'}),
     read: (path: string) => readFileSync(join(dir, path), 'utf8'),
@@ -71,6 +73,16 @@ test('新案例生成交接 Prompt，并在整页复制中保留可解析的关�
   assert.match(pages.log, /<!-- diybot-knowledge:log -->/);
   assert.match(pages['review-bot'], /<!-- diybot-knowledge:recipe -->/);
   assert.doesNotMatch(pages.log + pages['review-bot'], /<KnowledgeLinks\b/);
+});
+
+test('移入多级目录的文档仍生成整页正文和交接 Prompt', t => {
+  const f = fixture(t, 'qa/tutorials');
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  const pages: Record<string, string> = JSON.parse(f.read('src/generated/doc-pages.json'));
+  assert.equal(Object.hasOwn(pages, 'advanced'), false);
+  assert.match(pages['qa/tutorials/advanced'], /^# 高手\n/);
+  assert.ok(pages['qa/tutorials/advanced'].includes(f.read('static/tasks/review-handoff.md').trim()));
 });
 
 const invalidCases: Array<[name: string, file: string, transform: Transform, expected: RegExp]> = [

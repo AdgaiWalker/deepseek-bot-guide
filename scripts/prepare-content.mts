@@ -1,4 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const content = new URL('content/', root);
@@ -51,10 +53,15 @@ const texts = {
   'review-checklist': checklist,
   'review-handoff': await readFile(new URL('review-handoff.md', content), 'utf8'),
 };
-const docFiles = (await readdir(new URL('docs/', root))).filter(file => /\.mdx?$/.test(file)).sort();
+const docsDir = fileURLToPath(new URL('docs/', root));
+const docFiles = (await readdir(docsDir, {recursive: true, withFileTypes: true}))
+  .filter(file => file.isFile() && /\.mdx?$/.test(file.name))
+  .map(file => relative(docsDir, join(file.parentPath, file.name)).split(sep).join('/'))
+  .filter(file => file.split('/').every(part => !part.startsWith('_')) && !/\.test\.mdx?$/.test(file))
+  .sort();
 const docPages = Object.fromEntries(await Promise.all(docFiles.map(async file => {
   const name = file.replace(/\.mdx?$/, '');
-  const source = await readFile(new URL(`docs/${file}`, root), 'utf8');
+  const source = await readFile(join(docsDir, file), 'utf8');
   const start = source.search(/^# /m);
   if (start < 0) throw new Error(`文档 ${name} 缺少文章标题`);
 

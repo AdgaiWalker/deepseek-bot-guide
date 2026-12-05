@@ -1,29 +1,33 @@
 import {useEffect, useRef, useState} from 'react';
 import Link from '@docusaurus/Link';
 import {useHistory} from '@docusaurus/router';
-import useBaseUrl from '@docusaurus/useBaseUrl';
+import {usePluginData} from '@docusaurus/useGlobalData';
 import {Search} from 'lucide-react';
 import pages from '../../generated/doc-pages.json';
+import type {KnowledgePluginData} from '../../knowledge/public';
 import styles from './styles.module.css';
 
 function normalize(text: string) {
   return text.normalize('NFKC').toLowerCase();
 }
 
-const entries = Object.entries(pages).map(([slug, markdown]) => {
+const entries = Object.entries(pages).map(([key, markdown]) => {
   const title = markdown.split('\n', 1)[0].slice(2);
   const content = normalize(markdown.replace(/\]\([^)]+\)/g, ']'));
-  return {slug, title, content};
+  return {key, title, content};
 });
 
 export default function SearchBar() {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  const base = useBaseUrl('/start/');
+  const {documentPermalinks} = usePluginData('diybot-knowledge') as KnowledgePluginData;
   const history = useHistory();
   const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
-  const results = entries.filter(({content}) => terms.every(term => content.includes(term)));
+  const results = entries.flatMap(({key, title, content}) => {
+    const href = documentPermalinks[key];
+    return href && terms.every(term => content.includes(term)) ? [{href, title}] : [];
+  });
 
   function open() {
     if (!dialog.current?.open) dialog.current?.showModal();
@@ -76,7 +80,7 @@ export default function SearchBar() {
               event.preventDefault();
               if (results.length && terms.length) {
                 dialog.current?.close();
-                history.push(base + results[0].slug);
+                history.push(results[0].href);
               }
             }}>
             <input
@@ -98,8 +102,8 @@ export default function SearchBar() {
           {results.length > 0 ? (
             <ul className={styles.results}>
               {results.map(result => (
-                <li key={result.slug}>
-                  <Link to={`/start/${result.slug}`} onClick={() => dialog.current?.close()}>{result.title}</Link>
+                <li key={result.href}>
+                  <Link to={result.href} autoAddBaseUrl={false} onClick={() => dialog.current?.close()}>{result.title}</Link>
                 </li>
               ))}
             </ul>

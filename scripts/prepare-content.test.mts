@@ -17,8 +17,9 @@ function fixture(t: TestContext) {
   cpSync(join(root, generator), join(dir, generator));
   cpSync(join(root, 'content'), join(dir, 'content'), {recursive: true});
   mkdirSync(join(dir, 'docs'));
-  cpSync(join(root, 'docs', 'install.mdx'), join(dir, 'docs', 'install.mdx'));
-  cpSync(join(root, 'docs', 'first-task.mdx'), join(dir, 'docs', 'first-task.mdx'));
+  for (const name of ['install.mdx', 'first-task.mdx', 'advanced.mdx', 'log.mdx', 'review-bot.mdx']) {
+    cpSync(join(root, 'docs', name), join(dir, 'docs', name));
+  }
   return {
     run: () => spawnSync(process.execPath, [generator], {cwd: dir, encoding: 'utf8'}),
     read: (path: string) => readFileSync(join(dir, path), 'utf8'),
@@ -36,7 +37,7 @@ test('每个公开文件与组件正文一致且可重复生成', t => {
     const result = f.run();
     assert.equal(result.status, 0, result.stderr);
     const data: Record<string, string> = JSON.parse(f.read('src/generated/tasks.json'));
-    assert.equal(Object.keys(data).length, 3);
+    assert.equal(Object.keys(data).length, 4);
     for (const [name, value] of Object.entries(data)) assert.equal(f.read(`static/tasks/${name}.md`), value);
     assert.match(data['first-assignment'], /预期材料为 A、B、C/);
     assert.doesNotMatch(data['first-assignment'], /\{\{/);
@@ -50,8 +51,8 @@ test('每个公开文件与组件正文一致且可重复生成', t => {
     assert.match(pages.install, /\]\(https:\/\/goodloop\.si\/start\/first-task\)/);
     assert.match(pages['first-task'], /^# 对照三份资料，做一个决定\n/);
     assert.match(pages['first-task'], /### 查看示范交付\n/);
-    for (const text of Object.values(data)) {
-      assert.ok(pages['first-task'].includes(text.replace(/^# 验收清单\n/m, '').trim()));
+    for (const name of ['first-assignment', 'compare-sources', 'review-checklist']) {
+      assert.ok(pages['first-task'].includes(data[name].replace(/^# 验收清单\n/m, '').trim()));
     }
     for (const page of Object.values(pages)) {
       assert.doesNotMatch(page, /<\/?(?:CopyPage|CopyPrompt|ReviewChecklist|details|summary)\b|\{\/\*/);
@@ -59,6 +60,17 @@ test('每个公开文件与组件正文一致且可重复生成', t => {
     if (i === 0) firstRun = data;
     else assert.deepEqual(data, firstRun);
   }
+});
+
+test('新案例生成交接 Prompt，并在整页复制中保留可解析的关系区位置', t => {
+  const f = fixture(t);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  const pages: Record<string, string> = JSON.parse(f.read('src/generated/doc-pages.json'));
+  assert.ok(pages.advanced.includes(f.read('static/tasks/review-handoff.md').trim()));
+  assert.match(pages.log, /<!-- diybot-knowledge:log -->/);
+  assert.match(pages['review-bot'], /<!-- diybot-knowledge:recipe -->/);
+  assert.doesNotMatch(pages.log + pages['review-bot'], /<KnowledgeLinks\b/);
 });
 
 const invalidCases: Array<[name: string, file: string, transform: Transform, expected: RegExp]> = [

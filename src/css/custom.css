@@ -8,6 +8,7 @@
   --ifm-color-primary-lightest: #548bd6;
   --ifm-font-family-base: Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --ifm-navbar-height: 64px;
+  --guide-content-width: max(44rem, clamp(60vw, 100rem, 64vw));
 }
 
 [data-theme='dark'] {
@@ -85,6 +86,11 @@
 @media (min-width: 997px) {
   .navbar {
     --ifm-navbar-padding-horizontal: 2rem;
+  }
+
+  .navbar__inner {
+    max-inline-size: var(--guide-content-width);
+    margin-inline: auto;
   }
 
   .navbar__items--right > .header-github-link {

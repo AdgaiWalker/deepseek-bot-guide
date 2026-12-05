@@ -1,0 +1,31 @@
+{
+  "version": "v0.4.7",
+  "upstreamCommit": "75ad7f7bd45573c1ed2c9b58dcd41f790c9eb104",
+  "testName": "new Bots start on the preset the user set for new Bots",
+  "environment": "upstream_harness",
+  "observations": {
+    "teamDefault": "research",
+    "existing": {
+      "before": {
+        "id": "standard",
+        "usable": true
+      },
+      "after": {
+        "id": "standard",
+        "usable": true
+      }
+    },
+    "newInherits": {
+      "saved": "research",
+      "session": "research"
+    },
+    "newExplicitNamed": {
+      "saved": "standard",
+      "session": "standard"
+    },
+    "newExplicitBuiltin": {
+      "saved": null,
+      "session": "standard"
+    }
+  }
+}

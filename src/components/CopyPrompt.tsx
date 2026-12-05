@@ -3,7 +3,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 import tasks from '../generated/tasks.json';
 import styles from './taskTools.module.css';
 
-type PromptName = 'first-assignment' | 'compare-sources';
+type PromptName = Exclude<keyof typeof tasks, 'review-checklist'>;
 
 export default function CopyPrompt({name, label}: {name: PromptName; label: string}) {
   const prompt = tasks[name];

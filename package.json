@@ -10,12 +10,13 @@
     "build": "node scripts/prepare-content.mts && docusaurus build",
     "serve": "docusaurus serve --host 127.0.0.1 --no-open",
     "typecheck": "node scripts/prepare-content.mts && tsc --noEmit",
-    "test": "node --test scripts/prepare-content.test.mts"
+    "test": "node --test scripts/prepare-content.test.mts knowledge-sample/verify.test.mts"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
     "@docusaurus/preset-classic": "3.10.2",
     "@mdx-js/react": "^3.1.0",
+    "lucide-react": "1.87.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import Link from '@docusaurus/Link';
 import {useHistory} from '@docusaurus/router';
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import {Search} from 'lucide-react';
 import pages from '../../generated/doc-pages.json';
 import styles from './styles.module.css';
 
@@ -49,10 +50,7 @@ export default function SearchBar() {
         aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K Control+K"
         onClick={open}>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-          <circle cx="7" cy="7" r="4.5" />
-          <path d="m10.25 10.25 3 3" />
-        </svg>
+        <Search size={16} aria-hidden="true" />
         <span className={styles.label}>搜索</span>
         <kbd className={styles.shortcut}>⌘ K</kbd>
       </button>

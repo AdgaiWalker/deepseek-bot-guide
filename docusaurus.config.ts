@@ -8,6 +8,7 @@ const config: Config = {
   baseUrl: '/',
   trailingSlash: false,
   onBrokenLinks: 'throw',
+  plugins: ['./plugins/knowledge/index.ts'],
   i18n: {
     defaultLocale: 'zh-Hans',
     locales: ['zh-Hans'],
@@ -35,6 +36,7 @@ const config: Config = {
           label: 'Prompt 手册',
           position: 'right',
           items: [
+            {to: '/start/handbook', label: '手册说明'},
             {to: '/start/first-task', label: '入门', activeBaseRegex: '^/start/(first-task|install)/?$'},
             {to: '/start/apprentice', label: '学徒'},
             {to: '/start/advanced', label: '高手'},

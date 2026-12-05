@@ -1,5 +1,6 @@
 export default {
   guide: [
+    'handbook',
     {
       type: 'category',
       label: '入门',

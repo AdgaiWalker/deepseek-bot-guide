@@ -2,6 +2,10 @@
 
 > 用 DeepSeek Bot 解决现实问题，从派单、验收到逐步组建 Bot 团队。
 
+## 手册说明
+
+- [手册说明](./start/handbook): 按入门、学徒、高手推进，并从一个可以核对的真实任务开始。
+
 ## 安装
 
 - [安装指引](./start/install): 下载桌面版、配置一个模型并确认能收到回复。
@@ -21,3 +25,8 @@
 - [信息](./start/information): 查找账号、服务和运行条件。
 - [工具](./start/tools): 查找模板与工具。
 - [日志](./start/log): 查看影响团队工作的变化。
+
+## 团队默认 Agent 预设
+
+- [DS Bot v0.4.7 案例](./knowledge/ds-bot-v0-4-7-team-preset.md)
+- [执行和复核的交接 Prompt](./tasks/review-handoff.md)

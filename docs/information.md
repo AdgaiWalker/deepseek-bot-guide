@@ -8,3 +8,7 @@
 | 使用代码仓库或让 Bot 接收任务 | 按需要准备邮箱、GitHub 账户，或给 Bot 建立独立身份。 |
 | 接入收费模型 | 查清 API 额度、订阅的可用范围和用量上限。 |
 | 让 Bot 常驻或远程访问 | 按任务选择云主机或 VPS，另看 VPN、域名、密钥管理和备份。 |
+
+## 团队默认 Agent 预设 {#team-agent-preset}
+
+在 DS Bot v0.4.7 的「设置 → 通用 → 新建 Bot」检查 Agent 预设。显式选择 DS Bot 默认与沿用团队默认是不同的选项。适用条件和证据见 [v0.4.7 更新](/start/log#team-agent-preset)。

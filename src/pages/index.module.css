@@ -1,26 +1,36 @@
 .home {
-  width: min(100% - 3rem, 1000px);
+  inline-size: min(100% - 3rem, 1000px);
   margin-inline: auto;
-  padding-block: clamp(4rem, 10vw, 8rem) 6rem;
+  padding-block: clamp(4rem, 9vh, 7rem) 4rem;
 }
 
 .heading {
   margin: 0;
   font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 700;
   line-height: 1.2;
 }
 
 .intro {
-  margin-block: 1rem 0;
+  max-inline-size: 36rem;
+  margin-block: 0.875rem 0;
   color: var(--ifm-color-content-secondary);
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.65;
 }
 
 .actions {
-  margin-top: 1.5rem;
+  margin-block-start: 1.75rem;
 }
 
 .actions :global(.button) {
-  min-height: 2.625rem;
+  min-block-size: 2.75rem;
   padding-inline: 1.25rem;
   border-radius: 0.375rem;
+}
+
+@media (min-width: 997px) {
+  .home {
+    inline-size: var(--guide-content-width);
+  }
 }

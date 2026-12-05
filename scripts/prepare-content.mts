@@ -49,6 +49,7 @@ const texts = {
     .replace(/\{\{constraints\}\}/g, '【填写会改变选择的条件】')
     .replace(/\{\{sources\}\}/g, '【粘贴资料链接或摘记，并给每份资料编号】'),
   'review-checklist': checklist,
+  'review-handoff': await readFile(new URL('review-handoff.md', content), 'utf8'),
 };
 const docFiles = (await readdir(new URL('docs/', root))).filter(file => /\.mdx?$/.test(file)).sort();
 const docPages = Object.fromEntries(await Promise.all(docFiles.map(async file => {
@@ -63,9 +64,12 @@ const docPages = Object.fromEntries(await Promise.all(docFiles.map(async file =>
     .replace(/^<summary>(.+)<\/summary>[ \t]*\r?$/gm, '### $1')
     .replace(/[ \t]*\{\/\*\s*#[\w-]+\s*\*\/\}/g, '')
     .replace(/\]\(\/(?!\/)/g, '](https://goodloop.si/')
-    .replace(/^<CopyPrompt name="(first-assignment|compare-sources)" label="([^"]+)" \/>[ \t]*\r?$/gm,
-      (_, key: 'first-assignment' | 'compare-sources', label: string) =>
-        `### ${label}\n\n~~~markdown\n${texts[key].trim()}\n~~~`)
+    .replace(/^<CopyPrompt name="([a-z-]+)" label="([^"]+)" \/>[ \t]*\r?$/gm,
+      (_, key: string, label: string) => {
+        if (!Object.hasOwn(texts, key)) throw new Error(`文档 ${name} 引用了不存在的 Prompt ${key}`);
+        return `### ${label}\n\n~~~markdown\n${texts[key as keyof typeof texts].trim()}\n~~~`;
+      })
+    .replace(/^<KnowledgeLinks entry="(log|recipe)" \/>[ \t]*\r?$/gm, '<!-- diybot-knowledge:$1 -->')
     .replace(/^<ReviewChecklist \/>[ \t]*\r?$/gm, () => checklist.replace(/^# .+\r?\n/m, '').trim())
     .replace(/\n{3,}/g, '\n\n')
     .trimEnd();

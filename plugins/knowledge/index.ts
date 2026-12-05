@@ -91,8 +91,8 @@ export function buildKnowledge(seed: Preset, locations: ReadonlyMap<string, stri
     };
     const cases = seed.cases.map(row => ({
       id: row.id, condition: row.condition, next: row.next, evidence: sourceFor(row.source, row.id),
-      ...('readback' in row && row.readback
-        ? {readback: sourceFor('observed-readback-047', row.id)} : {}),
+      readbacks: 'readback' in row && row.readback
+        ? ['observed-readback-047', 'desktop-readback-047'].map(id => sourceFor(id, row.id)) : [],
     }));
     const getLink = db.prepare('SELECT id, title, href FROM objects WHERE id = ?');
     const context = [path.settingId, path.toolId, path.promptId];
@@ -120,10 +120,11 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
   let publicData: PublicKnowledge | undefined;
   let documentPaths: Map<string, string>;
   const readback = join(context.siteDir, 'knowledge-sample/readback-v047.json');
+  const desktopReadback = join(context.siteDir, 'knowledge-sample/desktop-readback-v047.json');
   return {
     name: 'diybot-knowledge',
     getPathsToWatch() {
-      return [join(context.siteDir, 'content/knowledge/**/*.ts'), readback];
+      return [join(context.siteDir, 'content/knowledge/**/*.ts'), readback, desktopReadback];
     },
     allContentLoaded({allContent, actions}) {
       const docs = allContent[docsPlugin]?.default as DocsMetadata | undefined;
@@ -171,6 +172,39 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
         environment: 'upstream_harness',
         observations: {teamDefault, existing: {before, after}, inherited, named, builtin},
       }, null, 2) + '\n';
+      const desktop = JSON.parse(await readFile(desktopReadback, 'utf8'));
+      const existing = desktop.cases?.existing;
+      const inherits = desktop.cases?.['new-inherits'];
+      const explicit = desktop.cases?.['new-explicit-name'];
+      const productDefault = desktop.cases?.['new-explicit-null'];
+      if (desktop.product !== teamPreset.product || desktop.version !== teamPreset.version
+        || desktop.engine !== teamPreset.engine || desktop.environment !== 'isolated_macos_desktop'
+        || desktop.sourceCommit !== teamPreset.commit || desktop.relationId !== data.entries.log.relationId
+        || desktop.configuredModel !== false || desktop.teamDefaultBefore !== null
+        || typeof desktop.teamDefaultAfter !== 'string' || typeof existing?.before !== 'string'
+        || existing.after !== existing.before || inherits?.selection !== 'omitted'
+        || inherits.savedPreset !== desktop.teamDefaultAfter || explicit?.selection !== existing.before
+        || explicit.savedPreset !== existing.before || productDefault?.selection !== 'ds-bot-default'
+        || productDefault.savedPreset !== null || productDefault.desktopLabel !== 'DS Bot 默认（标准）') {
+        throw new Error('桌面配置读回与 v0.4.7 的四个核对场景不匹配');
+      }
+      const desktopJson = JSON.stringify({
+        product: teamPreset.product,
+        version: teamPreset.version,
+        engine: teamPreset.engine,
+        environment: 'isolated_macos_desktop',
+        sourceCommit: teamPreset.commit,
+        relationId: data.entries.log.relationId,
+        configuredModel: false,
+        teamDefaultBefore: null,
+        teamDefaultAfter: desktop.teamDefaultAfter,
+        cases: {
+          existing: {before: existing.before, after: existing.after},
+          'new-inherits': {selection: 'omitted', savedPreset: inherits.savedPreset},
+          'new-explicit-name': {selection: explicit.selection, savedPreset: explicit.savedPreset},
+          'new-explicit-null': {selection: 'ds-bot-default', savedPreset: null, desktopLabel: productDefault.desktopLabel},
+        },
+      }, null, 2) + '\n';
       const prompt = await readFile(join(outDir, 'tasks', `${teamPreset.promptName}.md`), 'utf8');
       const article = [
         `# ${data.title}`, '',
@@ -183,6 +217,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       await Promise.all([
         writeFile(casePath, article),
         writeFile(evidencePath, evidenceJson),
+        writeFile(join(dirname(evidencePath), 'ds-bot-v0-4-7-desktop-preset.json'), desktopJson),
       ]);
     },
   };

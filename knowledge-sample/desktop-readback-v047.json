@@ -1,0 +1,21 @@
+{
+  "product": "DS Bot",
+  "version": "v0.4.7",
+  "engine": "dsh",
+  "environment": "isolated_macos_desktop",
+  "sourceCommit": "75ad7f7bd45573c1ed2c9b58dcd41f790c9eb104",
+  "relationId": "team-preset-release",
+  "configuredModel": false,
+  "teamDefaultBefore": null,
+  "teamDefaultAfter": "ptc",
+  "cases": {
+    "existing": {"before": "standard", "after": "standard"},
+    "new-inherits": {"selection": "omitted", "savedPreset": "ptc"},
+    "new-explicit-name": {"selection": "standard", "savedPreset": "standard"},
+    "new-explicit-null": {
+      "selection": "ds-bot-default",
+      "savedPreset": null,
+      "desktopLabel": "DS Bot 默认（标准）"
+    }
+  }
+}

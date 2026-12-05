@@ -10,7 +10,7 @@ export type PublicKnowledge = {
   caseHref: string;
   promptHref: string;
   entries: Record<KnowledgeEntry, {title: string; objectId: string; relationId: string; links: Link[]}>;
-  cases: Array<{id: string; condition: string; next: string; evidence: Evidence; readback?: Evidence}>;
+  cases: Array<{id: string; condition: string; next: string; evidence: Evidence; readbacks: Evidence[]}>;
   evidence: Evidence[];
 };
 
@@ -19,7 +19,7 @@ export function knowledgeMarkdown(data: PublicKnowledge, entry: KnowledgeEntry, 
   const url = (href: string) => origin ? new URL(href, origin).href : href;
   const outline = view.links.map(link => `- [${link.title}](${url(link.href)})`);
   const cases = data.cases.map(row => {
-    const references = [row.evidence, row.readback].filter(item => item !== undefined)
+    const references = [row.evidence, ...row.readbacks]
       .map(item => `[${item.title}](${url(item.href)})`).join(' · ');
     return `- **${row.condition}**：${row.next} ${references}`;
   });

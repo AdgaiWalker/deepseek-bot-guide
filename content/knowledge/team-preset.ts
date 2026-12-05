@@ -33,6 +33,7 @@ export const teamPreset = {
     {id: 'host-rule', kind: '宿主源码', title: '新建 Bot 的预设选择条件', url: `${source}/src/host/roster.js#L620-L625`, coverage: '只有确认省略预设字段才能进入团队默认分支。'},
     {id: 'engine-scope', kind: '客户端源码', title: '本地 CLI 的创建路径', url: `${source}/src/client/create-bot.js#L58-L69`, coverage: '本地 CLI 需要按其路径单独核对。'},
     {id: 'observed-readback-047', kind: '配置读回', title: '上游测试环境配置读回', url: 'knowledge/evidence/ds-bot-v0-4-7-team-preset.json', coverage: '仅覆盖隔离 harness 的已有、继承、显式具名和显式产品默认四例。'},
+    {id: 'desktop-readback-047', kind: '桌面配置读回', title: 'v0.4.7 macOS 桌面配置读回', url: 'knowledge/evidence/ds-bot-v0-4-7-desktop-preset.json', coverage: '隔离桌面团队的已有、继承、显式具名和显式产品默认四例。证据范围为配置保存与读回，实际模型对话待验证。'},
   ],
   cases: [
     {id: 'existing', condition: '已有 Bot', next: '个体预设保持原选择。对照修改团队设置前后的 Bot 预设。', source: 'host-contrast-test', readback: true},

@@ -19,7 +19,9 @@ export default function KnowledgeLinks({entry}: {entry: KnowledgeEntry}) {
             <dt><strong>{row.condition}</strong></dt>
             <dd>
               {row.next} <a href={row.evidence.href}>{row.evidence.title}</a>
-              {row.readback ? <> · <a href={row.readback.href}>{row.readback.title}</a></> : null}
+              {row.readbacks.map(source => (
+                <span key={source.id}> · <a href={source.href}>{source.title}</a></span>
+              ))}
             </dd>
           </div>
         ))}

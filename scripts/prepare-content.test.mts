@@ -50,7 +50,7 @@ test('每个公开文件与组件正文一致且可重复生成', t => {
     const pages: Record<string, string> = JSON.parse(f.read('src/generated/doc-pages.json'));
     assert.match(pages.install, /^# 安装指引\n/);
     assert.match(pages.install, /## 确认能收到回复\n/);
-    assert.match(pages.install, /\]\(https:\/\/goodloop\.si\/start\/first-task\)/);
+    assert.match(pages.install, /\]\(\/start\/first-task\)/);
     assert.match(pages['first-task'], /^# 对照三份资料，做一个决定\n/);
     assert.match(pages['first-task'], /### 查看示范交付\n/);
     for (const name of ['first-assignment', 'compare-sources', 'review-checklist']) {

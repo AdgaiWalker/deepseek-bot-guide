@@ -49,26 +49,28 @@
 
 ### 当前候选复跑
 
-- [x] **K24 固定本轮验收快照。** 从拟验收提交 `git archive` 到全新临时目录，留存 Git SHA、`node --version`、`pnpm --version` 和 `pnpm-lock.yaml` 的 SHA-256。通过标准为验收目录从该 SHA 重建，锁文件与该 SHA 对应文件相同。 [当前桌面证据候选](./知识框架预览验收.md#当前桌面证据候选)
-- [x] **K25 复跑基线命令。** 依赖 K24。分别执行 `CI=1 pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm test`、`pnpm build`。通过标准为均成功，内容生成和 SQLite 两组测试均运行，真实站点构建产物生成。 [复跑结果](./知识框架预览验收.md#当前桌面证据候选)
-- [ ] **K26 比对公开产物。** 依赖 K25。在第二个干净副本重建，用 `cmp` 对照两份 `llms.txt`、案例 Markdown、交接 Prompt 和两份公开读回 JSON。两页静态 HTML 与案例 Markdown 还须逐项核对十个场景、同一 `team-preset-release` 和证据范围。通过标准为文件字节一致，两个读回各只出现在 `existing`、`new-inherits`、`new-explicit-name`、`new-explicit-null` 四行。
-- [ ] **K27 重放缺证据。** 依赖 K25。从相同 SHA 建临时副本，只删除 `host-contrast-test`，运行 `pnpm build`。通过标准为非零退出，首因同时指出 `existing` 和 `host-contrast-test`。留存差异与构建日志。
-- [ ] **K28 重放缺锚点。** 依赖 K25。另建临时副本，只把 `docs/information.md` 的 `{#team-agent-preset}` 改为 `{#removed-preset}`，运行 `pnpm build`。通过标准为非零退出，首因同时指出 `setting.team-agent-preset` 和 `/start/information#team-agent-preset`。
-- [ ] **K29 验证关系类型拦截。** 依赖 K25。另建临时副本，只把 `review-preset` 的目标改成已存在的 `tool.verify-agent-preset`，运行 `pnpm build`。通过标准为非零退出，首因指出 `review-preset` 的对象类型有误。这个用例验证两端语义，目标 ID 本身仍存在。
-- [x] **K30 验证桌面证据范围拦截。** 依赖 K25。另建临时副本，只修改 `desktop-readback-v047.json` 的 `relationId`，运行 `pnpm build`。通过标准为非零退出，错误指出桌面配置读回与案例不匹配。 [负例结果](./知识框架预览验收.md#当前桌面证据候选)
-- [ ] **K31 核对桌面文件的公开字段。** 依赖 K25。在临时副本给桌面读回增加一个无敏感内容的测试字段 `qa-desktop-private-marker`，重建并在 `build/` 搜索该标记。通过标准为构建成功且无匹配，公开 JSON 仍有固定版本、提交、四种读回和 `configuredModel: false`。
-- [ ] **K32 检查还原后的正例。** 依赖 K27–K31。从原 SHA 的干净副本复跑正例构建，打开日志与配方。通过标准为两个入口仍有十个场景，负例改动及测试标记均未进入候选；记录正例产物与留存的各负例日志位置。
+- [x] **K24 固定本轮验收快照。** 从拟验收提交 `git archive` 到全新临时目录，留存 Git SHA、`node --version`、`pnpm --version` 和 `pnpm-lock.yaml` 的 SHA-256。通过标准为验收目录从该 SHA 重建，锁文件与该 SHA 对应文件相同。 [文档路由候选](./知识框架预览验收.md#文档路由候选本地复跑)
+- [x] **K25 复跑基线命令。** 依赖 K24。分别执行 `CI=1 pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm test`、`pnpm build`。通过标准为均成功，内容生成和 SQLite 两组测试均运行，真实站点构建产物生成。 [复跑结果](./知识框架预览验收.md#文档路由候选本地复跑)
+- [x] **K26 比对公开产物。** 依赖 K25。在第二个干净副本重建，用 `cmp` 对照两份 `llms.txt`、案例 Markdown、交接 Prompt 和两份公开读回 JSON。两页静态 HTML 与案例 Markdown 还须逐项核对十个场景、同一 `team-preset-release` 和证据范围。通过标准为文件字节一致，两个读回各只出现在 `existing`、`new-inherits`、`new-explicit-name`、`new-explicit-null` 四行。
+- [x] **K27 重放缺证据。** 依赖 K25。从相同 SHA 建临时副本，只删除 `host-contrast-test`，运行 `pnpm build`。通过标准为非零退出，首因同时指出 `existing` 和 `host-contrast-test`。留存差异与构建日志。
+- [x] **K28 重放缺锚点。** 依赖 K25。另建临时副本，只把 `docs/information.md` 的 `{#team-agent-preset}` 改为 `{#removed-preset}`，运行 `pnpm build`。通过标准为非零退出，首因同时指出 `setting.team-agent-preset` 和 `/start/information#team-agent-preset`。
+- [x] **K29 验证关系类型拦截。** 依赖 K25。另建临时副本，只把 `review-preset` 的目标改成已存在的 `tool.verify-agent-preset`，运行 `pnpm build`。通过标准为非零退出，首因指出 `review-preset` 的对象类型有误。这个用例验证两端语义，目标 ID 本身仍存在。
+- [x] **K30 验证桌面证据范围拦截。** 依赖 K25。另建临时副本，只修改 `desktop-readback-v047.json` 的 `relationId`，运行 `pnpm build`。通过标准为非零退出，错误指出桌面配置读回与案例不匹配。 [负例结果](./知识框架预览验收.md#文档路由候选本地复跑)
+- [x] **K31 核对桌面文件的公开字段。** 依赖 K25。在临时副本给桌面读回增加一个无敏感内容的测试字段 `qa-desktop-private-marker`，重建并在 `build/` 搜索该标记。通过标准为构建成功且无匹配，公开 JSON 仍有固定版本、提交、四种读回和 `configuredModel: false`。
+- [x] **K32 检查还原后的正例。** 依赖 K27–K31。从原 SHA 的干净副本复跑正例构建，打开日志与配方。通过标准为两个入口仍有十个场景，负例改动及测试标记均未进入候选；记录正例产物与留存的各负例日志位置。
 
 ### 关联随文档演进的本地演练
 
 依赖 K25。每项从相同 SHA 建独立副本，使用现有测试文章。以下演练只覆盖这个知识案例，目录扩展使用 [教程目录待办](./教程目录开发与测试-TODO.md)。
 
-- [ ] **KE01 改标题。** 只改 `docs/review-bot.mdx` 的标题和对应显示标签，保留 URL、文档 ID 和知识 ID。重建并比较双入口。通过标准为新标题可读，`bot.review`、四条边、十个场景和证据链接保持对应。
-- [ ] **KE02 调栏目。** 单独调整 `sidebars.ts` 中「高手」的栏目归属。通过标准为侧栏按新归属显示，日志与配方仍到达 `/start/advanced#review-handoff`，目标能复制同一份 Prompt。
-- [ ] **KE03 移动一篇关联文档。** 在测试副本把 `docs/advanced.mdx` 移到 `docs/qa/advanced.mdx`，用显式 `slug` 保持 `/start/advanced`，将侧栏和知识对象定位指向移动后的文档 ID。记录构建首个错误或成功结果。通过标准为日志与配方均可直达原章节，知识关系两端的 ID 保持对应。
-- [ ] **KE04 复测移动后的搜索。** 依赖 KE03。静态预览搜索文章独有的词并点击结果。通过标准为打开 `/start/advanced` 的对应正文。若构建未完成，保留待验证并引用 KE03 的错误。
-- [ ] **KE05 复测移动后的整页复制。** 依赖 KE03。点击移动后页面的 `Copy page`。通过标准为剪贴板带原文章正文和同源的交接 Prompt。若构建未完成，保留待验证并引用 KE03 的错误。
-- [ ] **KE06 处理已复现的路径问题。** 依赖 KE01–KE05 的实测结果。如确定要把物理移动能力纳入候选，只修复已定位的文档发现、搜索路径或正文键，复用 Docusaurus 解析出的实际地址，重跑 K25 及受影响的演练。若仍使用现有文件位置，保留移动实验失败或待验证的记录，并写明是否纳入后续需求。
+- [x] **KE01 改标题。** 只改 `docs/review-bot.mdx` 的标题和对应显示标签，保留 URL、文档 ID 和知识 ID。重建并比较双入口。通过标准为新标题可读，`bot.review`、四条边、十个场景和证据链接保持对应。
+- [x] **KE02 调栏目。** 单独调整 `sidebars.ts` 中「高手」的栏目归属。通过标准为侧栏按新归属显示，日志与配方仍到达 `/start/advanced#review-handoff`，目标能复制同一份 Prompt。
+- [x] **KE03 移动一篇关联文档。** 在测试副本把 `docs/advanced.mdx` 移到 `docs/qa/advanced.mdx`，用显式 `slug` 保持 `/start/advanced`，将侧栏和知识对象定位指向移动后的文档 ID，并把 `CopyPage` 的正文键改为 `qa/advanced`。记录构建首个错误或成功结果。通过标准为日志与配方均可直达原章节，知识关系两端的 ID 保持对应。
+- [x] **KE04 复测移动后的搜索。** 依赖 KE03。静态预览搜索文章独有的词并点击结果。通过标准为打开 `/start/advanced` 的对应正文。若构建未完成，保留待验证并引用 KE03 的错误。
+- [x] **KE05 复测移动后的整页复制。** 依赖 KE03。点击移动后页面的 `Copy page`。通过标准为剪贴板带原文章正文和同源的交接 Prompt。若构建未完成，保留待验证并引用 KE03 的错误。
+- [x] **KE06 处理已复现的路径问题。** 依赖 KE01–KE05 的实测结果。如确定要把物理移动能力纳入候选，只修复已定位的文档发现、搜索路径或正文键，复用 Docusaurus 解析出的实际地址，重跑 K25 及受影响的演练。若仍使用现有文件位置，保留移动实验失败或待验证的记录，并写明是否纳入后续需求。
+
+本地通过证据见 [文档路由候选本地复跑](./知识框架预览验收.md#文档路由候选本地复跑)。
 
 ## P2 验证 Vercel 候选预览
 

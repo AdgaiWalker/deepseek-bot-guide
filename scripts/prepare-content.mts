@@ -70,7 +70,6 @@ const docPages = Object.fromEntries(await Promise.all(docFiles.map(async file =>
     .replace(/^<details>[ \t]*\r?$/gm, '')
     .replace(/^<summary>(.+)<\/summary>[ \t]*\r?$/gm, '### $1')
     .replace(/[ \t]*\{\/\*\s*#[\w-]+\s*\*\/\}/g, '')
-    .replace(/\]\(\/(?!\/)/g, '](https://goodloop.si/')
     .replace(/^<CopyPrompt name="([a-z-]+)" label="([^"]+)" \/>[ \t]*\r?$/gm,
       (_, key: string, label: string) => {
         if (!Object.hasOwn(texts, key)) throw new Error(`文档 ${name} 引用了不存在的 Prompt ${key}`);

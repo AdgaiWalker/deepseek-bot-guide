@@ -1,5 +1,4 @@
 import {type ReactNode, useEffect, useState} from 'react';
-import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {usePluginData} from '@docusaurus/useGlobalData';
 import {Check, Copy} from 'lucide-react';
 import pages from '../generated/doc-pages.json';
@@ -8,7 +7,6 @@ import styles from './taskTools.module.css';
 
 export default function CopyPage({page, children}: {page: keyof typeof pages; children: ReactNode}) {
   const [label, setLabel] = useState('Copy page');
-  const {siteConfig} = useDocusaurusContext();
   const knowledge = usePluginData('diybot-knowledge') as PublicKnowledge;
 
   useEffect(() => {
@@ -19,10 +17,13 @@ export default function CopyPage({page, children}: {page: keyof typeof pages; ch
 
   async function copyPage() {
     try {
-      const markdown = pages[page].replace(
-        /<!-- diybot-knowledge:(log|recipe) -->/g,
-        (_, entry: KnowledgeEntry) => knowledgeMarkdown(knowledge, entry, siteConfig.url),
-      );
+      const {origin} = window.location;
+      const markdown = pages[page]
+        .replace(/\]\(\/(?!\/)/g, `](${origin}/`)
+        .replace(
+          /<!-- diybot-knowledge:(log|recipe) -->/g,
+          (_, entry: KnowledgeEntry) => knowledgeMarkdown(knowledge, entry, origin),
+        );
       await navigator.clipboard.writeText(markdown);
       setLabel('Copied');
     } catch {

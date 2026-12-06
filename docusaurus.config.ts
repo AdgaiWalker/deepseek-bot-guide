@@ -40,9 +40,9 @@ const config: Config = {
           position: 'right',
           items: [
             {to: '/start/handbook', label: '手册说明'},
-            {to: '/start/first-task', label: '入门', activeBaseRegex: '^/start/(first-task|install)/?$'},
+            {to: '/start/first-task', label: '入门'},
             {to: '/start/apprentice', label: '学徒'},
-            {to: '/start/advanced', label: '高手', activeBaseRegex: '^/start/(advanced|review-bot)/?$'},
+            {to: '/start/advanced', label: '高手'},
           ].map(item => ({...item, className: 'handbook-entry'})),
         },
         {to: '/start/information', label: '信息', position: 'right'},

@@ -5,6 +5,7 @@ import type {LoadedVersion} from '@docusaurus/plugin-content-docs';
 import type {LoadContext, Plugin} from '@docusaurus/types';
 import {teamPreset} from '../../content/knowledge/team-preset.ts';
 import {prepareTasks} from '../../scripts/prepare-content.mts';
+import {resolveArticleLinks} from '../../scripts/article-markdown.mts';
 import {documentKey, expandKnowledge, knowledgeMarkdown, type KnowledgePluginData, type PublicKnowledge, type SearchRecord} from '../../src/knowledge/public.ts';
 import {projectArticle, searchText} from './search.ts';
 
@@ -116,6 +117,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       const docs = allContent[docsPlugin]?.default as DocsMetadata | undefined;
       if (!docs) throw new Error('知识构建缺少 Docusaurus 文档元数据');
       const documents = docs.loadedVersions.flatMap(version => version.docs);
+      const sourceRoutes = new Map(documents.map(doc => [doc.source, doc.permalink]));
       const data = buildKnowledge(teamPreset, new Map(documents.map(doc => [doc.id, doc.permalink])), baseUrl);
       const [caseText, template, checklist, handoff, llms, harnessText, desktopText] = await Promise.all(
         ['content/first-case.md', 'content/compare-sources.md', 'content/review-checklist.md',
@@ -125,7 +127,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       const [evidenceJson, desktopJson] = projectReadbacks(harnessText, desktopText, data.entries.log.relationId);
 
       const format = context.siteConfig.markdown.format;
-      const nextDependencies = JSON.stringify([tasks, data, format]);
+      const nextDependencies = JSON.stringify([tasks, data, format, Array.from(sourceRoutes)]);
       const nextCache = new Map<string, CachedArticle>();
       const articles = await Promise.all(documents
         .filter(doc => !doc.draft && doc.source.startsWith('@site/docs/'))
@@ -136,7 +138,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
           const article = previous?.source === source && previous.title === doc.title && previous.href === doc.permalink
             ? previous.article
             : await projectArticle(source, doc.title, doc.permalink, doc.source.endsWith('.mdx') ? 'mdx' : 'md',
-              tasks, body => expandKnowledge(body, data), format);
+            tasks, body => resolveArticleLinks(expandKnowledge(body, data), doc.source, sourceRoutes), format);
           nextCache.set(doc.source, {source, title: doc.title, href: doc.permalink, article});
           return {
             ...doc, key, ...article,

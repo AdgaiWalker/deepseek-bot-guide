@@ -149,10 +149,11 @@ test('公开投影与复制源字节一致，草稿和未列出页面不进入�
     actions: {createData: async (key, value) => {generated.set(key, value); return key;}, addRoute() {}, setGlobalData() {}},
   });
   for (const revision of ['initial-visible', 'latest-visible']) {
-    await writeFile(join(siteDir, 'docs/visible.mdx'), `# visible\n\n${revision}\n`);
+    await writeFile(join(siteDir, 'docs/visible.mdx'), `# visible\n\n${revision}\n\n[设置](./information.mdx#team-agent-preset)\n`);
     await load();
     await plugin.postBuild!({outDir} as Parameters<NonNullable<typeof plugin.postBuild>>[0]);
     const originals = generated.get('articles.json') as Record<string, string>;
+    assert.ok(originals['/guide/start/visible'].includes('[设置](/guide/start/information#team-agent-preset)'));
     assert.equal(await readFile(join(outDir, 'articles/start/visible.md'), 'utf8'), originals['/guide/start/visible']);
     const index = JSON.parse(generated.get('search-index.json') as string);
     assert.ok(index.some((record: {text: string}) => record.text.includes(revision)));

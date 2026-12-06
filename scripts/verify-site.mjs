@@ -74,6 +74,15 @@ for (const target of new Set(targets)) {
   assert(local.includes(mark) && live.includes(mark), `${target} 缺少正文锚点`);
 }
 
+for (const [route, groups] of [['start/install', ['入门']], ['start/review-bot', ['高手']], ['start/information', []]]) {
+  const path = new URL(baseUrl + route, base).pathname;
+  for (const html of Object.values(pages.get(path))) {
+    const activeGroups = [...html.matchAll(/<a\b[^>]*class="[^"]*handbook-entry[^"]*dropdown__link--active[^"]*"[^>]*>([^<]+)<\/a>/g)]
+      .map(match => match[1]);
+    assert.deepEqual(activeGroups, groups, `${path} 的顶栏栏目高亮不一致`);
+  }
+}
+
 const hrefs = html => [...html.matchAll(/\bhref="([^"]+)"/g)].map(([, link]) => link.replaceAll('&amp;', '&'));
 for (const [entry, peer] of [[entries.log, entries.recipe], [entries.recipe, entries.log]]) {
   const href = peer.links.find(link => link.id === entry.objectId)?.href;

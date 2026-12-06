@@ -1,25 +1,31 @@
 ---
-title: 高手
+title: 让两个 Bot 交接与复核
 hide_title: true
 ---
 
 import CopyPage from '@site/src/components/CopyPage';
 import CopyPrompt from '@site/src/components/CopyPrompt';
 
-<CopyPage page="advanced">
+<CopyPage>
 
-# 高手
+# 让两个 Bot 交接与复核
 
 </CopyPage>
 
-选一件已经手动跑稳的重复任务，让两个 Bot 先接力一次。
+选一件已经手动跑稳的重复任务，让执行和复核各交付一次可检查的结果。
+
+## 从已有任务分出复核工作 {/* #split-review */}
 
 > 请把下面的任务拆成执行和复核。执行 Bot 交付结果与原始出处。复核 Bot 按验收标准检查会影响决定的判断，并指出缺失的证据。先交给我确认职责、可读写的范围和交接内容。证据冲突或需要对外操作时，停下来由我决定。
 
-先让复核 Bot 识别一处已知错误，再考虑定时运行。
+可从[首课的纠偏例子](/start/first-task#review)找一条已知错误，让复核 Bot 先指出哪份资料和哪项条件对不上。
 
 ## 执行和复核的交接 Prompt {/* #review-handoff */}
 
 先按[复核 Bot 配方](/start/review-bot)确认角色和运行条件，再把这份 Prompt 交给复核 Bot。
 
 <CopyPrompt name="review-handoff" label="交接 Prompt" />
+
+## 实例 · 团队改默认预设后，先核对哪个 Bot {/* #team-preset-case */}
+
+从[团队默认预设更新](/start/log#team-agent-preset)区分已有 Bot、沿用默认的新 Bot 和显式选择的新 Bot，再按[预设对照检查](/start/tools#verify-agent-preset)读回结果。版本、判断依据和两份读回都可以从[复核 Bot 配方](/start/review-bot)回查。

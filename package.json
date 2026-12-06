@@ -6,26 +6,38 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "node scripts/prepare-content.mts && docusaurus start --host 127.0.0.1 --no-open",
-    "build": "node scripts/prepare-content.mts && docusaurus build",
+    "start": "docusaurus start --host 127.0.0.1 --no-open",
+    "build": "docusaurus build",
     "serve": "docusaurus serve --host 127.0.0.1 --no-open",
-    "typecheck": "node scripts/prepare-content.mts && tsc --noEmit",
-    "test": "node --test scripts/prepare-content.test.mts knowledge-sample/verify.test.mts"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test scripts/*.test.mts knowledge-sample/verify.test.mts",
+    "verify": "pnpm run --parallel '/^(typecheck|test|build)$/' && pnpm verify:site",
+    "verify:site": "node scripts/verify-site.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
+    "@docusaurus/plugin-content-docs": "3.10.2",
     "@docusaurus/preset-classic": "3.10.2",
     "@mdx-js/react": "^3.1.0",
     "lucide-react": "1.87.0",
+    "minisearch": "7.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@docusaurus/mdx-loader": "3.10.2",
     "@docusaurus/tsconfig": "3.10.2",
     "@docusaurus/types": "3.10.2",
+    "@docusaurus/utils": "3.10.2",
+    "@types/mdast": "4.0.4",
     "@types/node": "24.19.2",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "typescript": "5.9.3"
+    "mdast-util-to-string": "4.0.0",
+    "remark-mdx": "3.1.1",
+    "remark-parse": "11.0.0",
+    "typescript": "5.9.3",
+    "unified": "11.0.5",
+    "unist-util-visit": "5.2.0"
   }
 }

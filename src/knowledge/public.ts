@@ -1,3 +1,5 @@
+import {mapMarkdownProse} from './markdown-text.ts';
+
 type Link = {id: string; title: string; href: string};
 type Evidence = Link & {kind: string; coverage: string};
 
@@ -14,7 +16,18 @@ export type PublicKnowledge = {
   evidence: Evidence[];
 };
 
-export type KnowledgePluginData = PublicKnowledge & {documentPermalinks: Record<string, string>};
+export type SearchRecord = {href: string; title: string; section?: string; parents?: string[]; text: string; file?: boolean};
+
+export type KnowledgePluginData = PublicKnowledge & {
+  documentPermalinks: Record<string, string>;
+  baseUrl: string;
+  trailingSlash: boolean | undefined;
+};
+
+export function expandKnowledge(markdown: string, data: PublicKnowledge, origin?: string) {
+  return mapMarkdownProse(markdown, prose => prose.replace(/<!-- diybot-knowledge:(log|recipe) -->/g,
+    (_, entry: KnowledgeEntry) => knowledgeMarkdown(data, entry, origin)));
+}
 
 export function knowledgeMarkdown(data: PublicKnowledge, entry: KnowledgeEntry, origin?: string) {
   const view = data.entries[entry];
@@ -34,4 +47,12 @@ export function knowledgeMarkdown(data: PublicKnowledge, entry: KnowledgeEntry, 
     '### 按创建方式核对', '', ...cases, '',
     '### 证据及覆盖范围', '', ...evidence,
   ].join('\n');
+}
+
+export function documentKey(path: string) {
+  return path.replace(/\/$/, '');
+}
+
+export function clipboardMarkdown(markdown: string, origin: string) {
+  return mapMarkdownProse(markdown, prose => prose.replace(/\]\(\/(?!\/)/g, `](${origin}/`));
 }

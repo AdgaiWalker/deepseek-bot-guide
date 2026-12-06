@@ -1,5 +1,5 @@
 import useBaseUrl from '@docusaurus/useBaseUrl';
-import tasks from '../generated/tasks.json';
+import tasks from '@generated/diybot-knowledge/default/tasks.json';
 import styles from './taskTools.module.css';
 
 const checks = [...tasks['review-checklist'].matchAll(/^- \[ \] (.+)$/gm)].map(([, label]) => label);

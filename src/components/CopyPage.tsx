@@ -1,13 +1,13 @@
 import {type ReactNode, useEffect, useState} from 'react';
-import {usePluginData} from '@docusaurus/useGlobalData';
+import {useDoc} from '@docusaurus/plugin-content-docs/client';
 import {Check, Copy} from 'lucide-react';
-import pages from '../generated/doc-pages.json';
-import {knowledgeMarkdown, type KnowledgeEntry, type PublicKnowledge} from '../knowledge/public';
+import pages from '@generated/diybot-knowledge/default/articles.json';
+import {clipboardMarkdown, documentKey} from '../knowledge/public';
 import styles from './taskTools.module.css';
 
-export default function CopyPage({page, children}: {page: keyof typeof pages; children: ReactNode}) {
+export default function CopyPage({children}: {children: ReactNode}) {
   const [label, setLabel] = useState('Copy page');
-  const knowledge = usePluginData('diybot-knowledge') as PublicKnowledge;
+  const page = documentKey(useDoc().metadata.permalink);
 
   useEffect(() => {
     if (label === 'Copy page') return;
@@ -18,12 +18,7 @@ export default function CopyPage({page, children}: {page: keyof typeof pages; ch
   async function copyPage() {
     try {
       const {origin} = window.location;
-      const markdown = pages[page]
-        .replace(/\]\(\/(?!\/)/g, `](${origin}/`)
-        .replace(
-          /<!-- diybot-knowledge:(log|recipe) -->/g,
-          (_, entry: KnowledgeEntry) => knowledgeMarkdown(knowledge, entry, origin),
-        );
+      const markdown = clipboardMarkdown(pages[page], origin);
       await navigator.clipboard.writeText(markdown);
       setLabel('Copied');
     } catch {

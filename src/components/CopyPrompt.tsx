@@ -1,6 +1,7 @@
 import {type MouseEvent, useRef, useState} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
-import tasks from '../generated/tasks.json';
+import tasks from '@generated/diybot-knowledge/default/tasks.json';
+import {promptFeedback} from '../knowledge/clipboard-feedback';
 import styles from './taskTools.module.css';
 
 type PromptName = Exclude<keyof typeof tasks, 'review-checklist'>;
@@ -18,26 +19,29 @@ export default function CopyPrompt({name, label}: {name: PromptName; label: stri
     const attempt = ++latestCopy.current;
     button.focus({preventScroll: true});
 
+    let copied = false;
     try {
       await navigator.clipboard.writeText(prompt);
+      copied = true;
     } catch {
-      if (attempt !== latestCopy.current || !button.isConnected) return;
-
-      const panel = details.current;
-      const field = textarea.current;
-      if (document.hasFocus() && document.activeElement === button && panel && field) {
-        panel.open = true;
-        field.focus();
-        field.select();
-        setStatus('已选中原文。请用系统复制快捷键复制。');
-      } else {
-        setStatus('复制未成功。可在「查看原文」里手动复制。');
-      }
-      return;
+      // The original remains available when browser clipboard access fails.
     }
-
-    if (attempt === latestCopy.current && button.isConnected) {
-      setStatus('已复制。到 DS Bot 对话框粘贴即可。');
+    const panel = details.current;
+    const field = textarea.current;
+    const canSelect = !!(document.hasFocus() && document.activeElement === button && panel && field);
+    switch (promptFeedback(attempt === latestCopy.current, button.isConnected, copied, canSelect)) {
+      case 'copied':
+        setStatus('已复制。到 DS Bot 对话框粘贴即可。');
+        break;
+      case 'select':
+        panel!.open = true;
+        field!.focus();
+        field!.select();
+        setStatus('已选中原文。请用系统复制快捷键复制。');
+        break;
+      case 'manual':
+        setStatus('复制未成功。可在「查看原文」里手动复制。');
+        break;
     }
   }
 

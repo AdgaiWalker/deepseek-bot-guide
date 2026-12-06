@@ -1,11 +1,13 @@
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 
+const baseUrl = '/';
+
 const config: Config = {
   title: 'DIYBOT 工作手册',
   tagline: '把繁琐的工作交给 Bot，把精力留给探索。',
   url: 'https://goodloop.si',
-  baseUrl: '/',
+  baseUrl,
   trailingSlash: false,
   onBrokenLinks: 'throw',
   plugins: ['./plugins/knowledge/index.ts'],
@@ -21,6 +23,7 @@ const config: Config = {
         docs: {
           routeBasePath: 'start',
           sidebarPath: './sidebars.ts',
+          sidebarCollapsed: false,
         },
         blog: false,
         theme: {customCss: './src/css/custom.css'},
@@ -39,8 +42,8 @@ const config: Config = {
             {to: '/start/handbook', label: '手册说明'},
             {to: '/start/first-task', label: '入门', activeBaseRegex: '^/start/(first-task|install)/?$'},
             {to: '/start/apprentice', label: '学徒'},
-            {to: '/start/advanced', label: '高手'},
-          ],
+            {to: '/start/advanced', label: '高手', activeBaseRegex: '^/start/(advanced|review-bot)/?$'},
+          ].map(item => ({...item, className: 'handbook-entry'})),
         },
         {to: '/start/information', label: '信息', position: 'right'},
         {to: '/start/tools', label: '工具', position: 'right'},
@@ -54,7 +57,7 @@ const config: Config = {
       ],
     },
     footer: {
-      copyright: '<a href="/llms.txt">给 AI 的站点索引</a>',
+      copyright: `<a href="${baseUrl}llms.txt">给 AI 的站点索引</a>`,
     },
   } satisfies Preset.ThemeConfig,
 };

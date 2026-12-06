@@ -22,70 +22,179 @@
 
 .dialog {
   position: fixed;
-  inset: min(16vh, 7rem) 0 auto;
-  inline-size: min(30rem, calc(100% - 2rem));
-  max-block-size: 74vh;
+  inset: min(12dvh, 4rem) 0 auto;
+  inline-size: min(54rem, calc(100% - 3.75rem));
+  max-block-size: calc(100dvh - 8rem);
+  margin: 0 auto;
   padding: 0;
+  overflow: hidden;
   border: 1px solid var(--ifm-toc-border-color);
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   background: var(--ifm-background-surface-color);
   color: var(--ifm-color-content);
 }
 
 .dialog::backdrop {
-  background: rgb(0 0 0 / 35%);
+  background: rgb(0 0 0 / 53%);
+}
+
+:global(body):has(.dialog[open]) {
+  overflow: hidden;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-block-size: inherit;
+  box-sizing: border-box;
+  padding: 0.75rem;
 }
 
 .form {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border-bottom: 1px solid var(--ifm-toc-border-color);
+  gap: 0.125rem;
+  min-block-size: 2.55rem;
+  padding-inline: 0.4rem;
+  border: 1px solid var(--ifm-toc-border-color);
+  border-radius: 0.35rem;
+  cursor: text;
 }
 
-.input,
-.close {
-  border: 0;
-  border-radius: 0.375rem;
-  background: var(--ifm-hover-overlay);
-  color: inherit;
-  font: inherit;
+.form:focus-within {
+  border-color: var(--ifm-color-content);
+}
+
+.searchIcon {
+  display: grid;
+  padding: 0.4rem 0.45rem;
+  place-items: center;
 }
 
 .input {
   flex: 1;
   min-inline-size: 0;
-  padding: 0.5rem 0.625rem;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
 }
 
-.close {
-  padding: 0.5rem;
+.iconButton {
+  display: grid;
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--ifm-color-content-secondary);
   cursor: pointer;
-  font-size: 0.875rem;
+}
+
+.iconButton:disabled { opacity: 0.35; cursor: default; }
+.iconButton:not(:disabled):hover,
+.iconButton[aria-pressed='true'] { color: var(--ifm-color-primary); }
+.iconButton.back { display: none; }
+
+.results[hidden] {
+  display: none;
 }
 
 .results {
+  min-block-size: 0;
   margin: 0;
-  padding: 0.375rem;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   list-style: none;
 }
 
-.results a {
-  display: block;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
-  color: inherit;
+.results li + li {
+  margin-block-start: 0.375rem;
 }
 
-.results a:hover,
-.results a:focus-visible {
-  background: var(--ifm-hover-overlay);
+.result {
+  display: block;
+  min-block-size: 2.8rem;
+  padding: 0.65rem 0.7rem;
+  border: 2px solid var(--ifm-toc-border-color);
+  border-radius: 0.35rem;
+  color: inherit;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.result:hover,
+.result:focus-visible {
+  color: inherit;
+  text-decoration: none;
+}
+
+.result[aria-selected='true'] {
+  border-color: var(--ifm-color-content);
+}
+
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.35rem;
+}
+
+.trail svg {
+  flex: none;
+  color: var(--ifm-color-content-secondary);
+}
+
+.parent,
+.fileType {
+  color: var(--ifm-color-content-secondary);
+}
+
+.parent,
+.resultTitle { overflow-wrap: anywhere; }
+.resultTitle { font-weight: 600; }
+
+.fileType {
+  margin-inline-start: auto;
+  font-size: 0.75rem;
+}
+
+.excerpt {
+  display: block;
+  margin-block-start: 0.35rem;
+  color: var(--ifm-color-content-secondary);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.result mark {
+  padding-inline: 0.1em;
+  border-radius: 0.2em;
+  background: var(--ifm-color-primary-contrast-background);
+  color: var(--ifm-color-primary-contrast-foreground);
+}
+
+.hint {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  color: var(--ifm-color-content-secondary);
+  font-size: 0.75rem;
 }
 
 .empty {
   margin: 0;
-  padding: 0.75rem;
+  color: var(--ifm-color-content-secondary);
+  font-size: 0.875rem;
 }
 
 @media (max-width: 996px) {
@@ -99,4 +208,23 @@
   .shortcut {
     display: none;
   }
+}
+
+@media (max-width: 767px) {
+  .dialog {
+    inset: 0;
+    inline-size: 100vw;
+    max-inline-size: none;
+    block-size: 100dvh;
+    max-block-size: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .panel { block-size: 100%; }
+  .form { min-block-size: 2.9rem; padding-inline: 0.2rem; }
+  .input { padding-inline: 0.2rem; }
+  .iconButton { inline-size: 2.75rem; block-size: 2.75rem; }
+  .iconButton.back { display: grid; }
+  .searchIcon, .hint { display: none; }
 }

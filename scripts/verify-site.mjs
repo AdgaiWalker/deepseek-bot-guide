@@ -24,10 +24,13 @@ const localPath = (path) => {
   return decodeURI(path.slice(baseUrl.length));
 };
 const refs = Object.values(entries).flatMap(entry => entry.links);
-const docs = knowledge.documentPermalinks;
-assert(docs.install && docs['first-task'], '缺少安装或首课的文档路由');
-const targets = [...refs.map(link => link.href), `${docs.install}#verify`,
-  `${docs['first-task']}#tools`, `${docs['first-task']}#transfer`,
+const publicRoutes = [
+  '', 'start/handbook', 'start/apprentice', 'start/advanced', 'start/advanced#review-handoff',
+  'start/install#download', 'start/install#configure', 'start/install#verify',
+  'start/first-task#assign', 'start/first-task#review', 'start/first-task#tools', 'start/first-task#transfer',
+  'start/information', 'start/tools', 'start/log', 'start/review-bot',
+];
+const targets = [...refs.map(link => link.href), ...publicRoutes.map(route => baseUrl + route),
   ...search.filter(record => !record.file).map(record => record.href)];
 const documents = [...new Set(targets.map(href => new URL(href, base).pathname))];
 const readbackPaths = knowledge.evidence.map(item => item.href).filter(href => href.startsWith(`${baseUrl}knowledge/evidence/`));
@@ -56,7 +59,9 @@ async function readOnline(path, contentType) {
 }
 
 const pages = new Map(await Promise.all(documents.map(async path => {
-  const local = (await readOutputHTMLFile(localPath(path), 'build', trailingSlash)).toString('utf8');
+  const relativePath = localPath(path);
+  const local = relativePath ? (await readOutputHTMLFile(relativePath, 'build', trailingSlash)).toString('utf8')
+    : await readFile('build/index.html', 'utf8');
   const live = site ? (await readOnline(path, 'text/html')).toString('utf8') : local;
   return [path, {local, live}];
 })));
@@ -107,6 +112,15 @@ for (const [source, expected] of [[siteIndex, [caseHref, promptHref]], [caseHref
   }
 }
 const index = output.get(siteIndex);
+for (const [, href] of index.matchAll(/\]\(([^\s)]+)\)/g)) {
+  const target = new URL(href, new URL(siteIndex, base));
+  if (target.origin !== base.origin) continue;
+  const page = pages.get(target.pathname);
+  assert(page || output.has(target.pathname), `AI 索引含未公开的链接 ${href}`);
+  if (page && target.hash) {
+    assert(page.local.includes(`id="${decodeURIComponent(target.hash.slice(1))}"`), `AI 索引含缺失的锚点 ${href}`);
+  }
+}
 for (const path of originals.keys()) {
   if (!path.startsWith(`${baseUrl}articles/`)) continue;
   assert(index.includes(`](./${path.slice(baseUrl.length)})`), `AI 索引缺少文章原文 ${path}`);

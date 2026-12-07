@@ -3,3 +3,11 @@
 
 /tasks/*.md
   Content-Type: text/markdown; charset=utf-8
+
+/.well-known/bot-node.json
+  Content-Type: application/json; charset=utf-8
+  Access-Control-Allow-Origin: *
+
+/workflows/*.md
+  Content-Type: text/markdown; charset=utf-8
+  Access-Control-Allow-Origin: *

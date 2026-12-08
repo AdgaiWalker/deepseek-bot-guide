@@ -1,0 +1,83 @@
+{
+  "id": "goodloop",
+  "parentId": null,
+  "children": [
+    {
+      "id": "home",
+      "title": "DIYBOT 工作手册",
+      "kind": "home",
+      "route": "/"
+    },
+    {
+      "id": "prompt-handbook",
+      "title": "Prompt 手册",
+      "kind": "section",
+      "children": [
+        {
+          "id": "guide",
+          "title": "手册说明",
+          "kind": "group",
+          "pages": [
+            { "doc": "handbook" }
+          ]
+        },
+        {
+          "id": "beginner",
+          "title": "入门",
+          "kind": "group",
+          "pages": [
+            { "doc": "first-task" },
+            { "doc": "install" }
+          ]
+        },
+        {
+          "id": "apprentice",
+          "title": "学徒",
+          "kind": "group",
+          "pages": [
+            { "doc": "apprentice" }
+          ]
+        },
+        {
+          "id": "expert",
+          "title": "高手",
+          "kind": "group",
+          "pages": [
+            { "doc": "advanced" },
+            { "doc": "review-bot" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "information",
+      "title": "信息",
+      "kind": "section",
+      "pages": [
+        { "doc": "information" }
+      ]
+    },
+    {
+      "id": "tools",
+      "title": "工具",
+      "kind": "section",
+      "pages": [
+        { "doc": "tools" }
+      ]
+    },
+    {
+      "id": "log",
+      "title": "日志",
+      "kind": "section",
+      "pages": [
+        { "doc": "log" }
+      ]
+    },
+    {
+      "id": "github",
+      "title": "GitHub",
+      "kind": "external",
+      "href": "https://github.com/AdgaiWalker/deepseek-bot-guide"
+    }
+  ]
+}

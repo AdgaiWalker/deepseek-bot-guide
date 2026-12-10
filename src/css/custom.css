@@ -26,14 +26,9 @@
   border-bottom: 1px solid var(--ifm-toc-border-color);
 }
 
-.navbar__brand::before {
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-  flex-shrink: 0;
-  margin-inline-end: 0.75rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 68% 35%, var(--ifm-navbar-background-color) 0 1px, transparent 2px), currentColor;
-  content: '';
+.navbar__logo {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
 }
 
 .navbar__link {

@@ -4,12 +4,14 @@ import {buildNavbarFromTree, goodloopTree} from './src/goodloop-tree.ts';
 
 const baseUrl = '/';
 const navbar = buildNavbarFromTree(goodloopTree);
+const logo = 'img/goodloop.svg';
 
 const config: Config = {
   title: navbar.title,
   tagline: '把繁琐的工作交给 Bot，把精力留给探索。',
   url: 'https://goodloop.si',
   baseUrl,
+  favicon: logo,
   trailingSlash: false,
   onBrokenLinks: 'throw',
   markdown: {
@@ -38,6 +40,7 @@ const config: Config = {
   themeConfig: {
     navbar: {
       title: navbar.title,
+      logo: {src: logo, alt: ''},
       items: navbar.items,
     },
     footer: {

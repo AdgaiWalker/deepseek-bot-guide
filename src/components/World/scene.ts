@@ -65,7 +65,7 @@ export function mountWorld(
   camera.add(title);
   title.ripple(0);
   const stars = createSkylight(camera);
-  const signpost = createSignpost(camera, sign);
+  const signpost = createSignpost(world, sign);
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let talking: HTMLAudioElement | null = null;
@@ -126,13 +126,13 @@ export function mountWorld(
       root.scale.setScalar((i ? 0.44 : 0.67) * Math.min(1, aspect * 0.85));
       root.visible = !small || i === 0;
     });
-    signpost.resize(canvas.getBoundingClientRect());
+    signpost.resize(w, h);
     dirty = true;
   }
 
   function moveCamera(dt: number) {
     const small = aspect <= 1;
-    // Orbit around the ridge for parallax without shifting the sign.
+    // Orbit the ridge and project the link through the same camera as the board.
     driftX = reduced.matches ? 0 : damp(driftX, pointer.x, 5, dt);
     driftY = reduced.matches ? 0 : damp(driftY, pointer.y, 5, dt);
     camera.rotation.set(-angle + driftY * 0.009, driftX * 0.02, 0, 'YXZ');
@@ -140,6 +140,7 @@ export function mountWorld(
       .set(0, 0, Math.hypot(8, 30))
       .applyQuaternion(camera.quaternion);
     camera.updateMatrixWorld();
+    signpost.update(camera, night);
     const bob = reduced.matches ? 0 : 0.036 * Math.sin(elapsed * 1.4);
     title.position.set(0, (small ? 2.5 : 2.31) + bob, -8);
     title.rotation.set(-driftY * 0.055, driftX * 0.105, 0);

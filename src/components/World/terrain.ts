@@ -17,6 +17,14 @@ function hill(x: number, z: number) {
   return land + Math.round(height * 14) / 14;
 }
 
+// Stand inland of the coast, behind the bend in the fence. On narrow
+// screens the bend comes closer, so move the foot further up the ridge.
+export function signpostFoot(aspect: number) {
+  const x = -Math.min(1.97, 1.35 * aspect + 0.17);
+  const z = Math.max(coast(x) + 0.42, 4.1, 3.26 - x);
+  return new THREE.Vector3(x, hill(x, z), z);
+}
+
 // Intersect the same stepped ridge that the terrain builder uses. Taps in
 // the sky land along its far edge, beyond the reach of the foreground UI.
 export function plantingSpot(ray: THREE.Ray) {

@@ -1,18 +1,18 @@
 import * as THREE from 'three';
+import {signpostFoot} from './terrain';
 
-// One board, aligned to the native link in camera space.
-export function createSignpost(camera: THREE.Camera, sign: HTMLElement) {
+export function createSignpost(scene: THREE.Scene, sign: HTMLElement) {
   const root = new THREE.Group();
-  root.position.z = -6;
-  camera.add(root);
+  scene.add(root);
+  const wood = new THREE.MeshLambertMaterial();
   const cube = new THREE.BoxGeometry();
   const color = new THREE.Color();
   const matrix = new THREE.Matrix4();
   type Box = [number, number, number, number, number, number, number];
 
   function build(parts: Box[]) {
-    const material = new THREE.MeshBasicMaterial({fog: false});
-    const mesh = new THREE.InstancedMesh(cube, material, parts.length);
+    const mesh = new THREE.InstancedMesh(cube, wood, parts.length);
+    mesh.castShadow = mesh.receiveShadow = true;
     parts.forEach(([tint, x, y, z, w, h, d], i) => {
       mesh.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z));
       mesh.setColorAt(i, color.setHex(tint));
@@ -31,20 +31,30 @@ export function createSignpost(camera: THREE.Camera, sign: HTMLElement) {
     [0x9c502a, -0.19, 0.23, 0.31, 0.08, 0.31, 0.02],
   ]);
 
+  // Blades and a few stones overlap the buried end of the post.
   const grass = build([
-    [0x254233, 0, -0.012, -0.18, 1.58, 0.095, 0.11],
-    [0x4c7925, 0.09, 0, -0.11, 1.22, 0.15, 0.08],
-    [0x4c7925, -0.41, 0.13, 0, 0.28, 0.27, 0.1],
-    [0x9dcf37, -0.44, 0.23, 0.1, 0.15, 0.39, 0.1],
-    [0xc9e74c, -0.57, 0.21, 0.12, 0.14, 0.18, 0.08],
-    [0x72a526, -0.25, 0.1, 0.2, 0.13, 0.21, 0.07],
-    [0x72a526, 0.48, 0.1, 0.01, 0.21, 0.21, 0.11],
-    [0x91c136, 0.54, 0.18, 0.12, 0.1, 0.28, 0.08],
-    [0xbed844, 0.39, 0.1, 0.18, 0.11, 0.16, 0.08],
-    [0xfffbdb, -0.45, 0.44, 0.19, 0.34, 0.12, 0.12],
-    [0xfffbdb, -0.45, 0.44, 0.2, 0.12, 0.34, 0.11],
-    [0xffaa29, -0.45, 0.44, 0.29, 0.13, 0.13, 0.1],
+    [0x707461, -0.27, 0.04, 0.09, 0.22, 0.11, 0.23],
+    [0xc4bd90, -0.27, 0.1, 0.09, 0.17, 0.04, 0.17],
+    [0x7e805d, 0.23, 0.02, 0.17, 0.16, 0.07, 0.13],
+    [0xbfb883, 0.23, 0.065, 0.17, 0.13, 0.03, 0.1],
+    [0x4c892b, -0.14, 0.07, 0.2, 0.075, 0.19, 0.055],
+    [0x8ccf36, -0.07, 0.04, 0.21, 0.06, 0.12, 0.045],
+    [0x97ce41, 0.15, 0.09, 0.23, 0.06, 0.22, 0.05],
+    [0x559723, 0.31, 0.105, 0.01, 0.075, 0.23, 0.065],
+    [0xa5dc4f, 0.38, 0.065, -0.02, 0.06, 0.16, 0.055],
   ]);
+  const contact = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 12),
+    new THREE.MeshBasicMaterial({
+      color: 0x213212,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    }),
+  );
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.y = 0.005;
+  root.add(contact);
 
   const planks: Box[] = [];
   // Interlocking strips form the stepped arrow tip. Units are fractions
@@ -78,23 +88,48 @@ export function createSignpost(camera: THREE.Camera, sign: HTMLElement) {
     [0xffe7a4, -0.436, 0.06, 0.4, 0.013, 0.062, 0.05],
   );
   const board = build(planks);
+  board.material = wood.clone();
   board.rotation.set(0, -0.035, 0.022);
 
-  function resize(viewport: DOMRect) {
-    const rect = sign.getBoundingClientRect();
-    const unit = 10 / viewport.height;
-    const x =
-      (rect.left - viewport.left + (rect.width - viewport.width) / 2) * unit;
-    const y = 5 - (rect.top - viewport.top + rect.height / 2) * unit;
-    const h = rect.height * unit;
-    board.position.set(x, y, 0);
-    board.scale.set(rect.width * unit, h, 1);
-    const top = y + h * 0.84;
-    const foot = -3.18;
-    post.position.set(x - board.scale.x * 0.045, (top + foot) / 2, -0.65);
-    post.scale.set(h * 0.37, top - foot, 1);
-    grass.position.set(post.position.x, foot, -0.26);
-    grass.scale.setScalar(h * 0.66);
+  const anchor = new THREE.Vector3();
+  let halfWidth = 0,
+    halfHeight = 0;
+
+  function resize(width: number, height: number) {
+    halfWidth = width / 2;
+    halfHeight = height / 2;
+    root.position.copy(signpostFoot(width / height));
+
+    // The responsive link supplies dimensions only. All positions originate
+    // at the terrain contact point and the board is fastened to the post.
+    const unit = 10 / height;
+    const w = sign.offsetWidth * unit;
+    const h = sign.offsetHeight * unit;
+    const boardY = width <= height ? 1.48 : 1.77;
+    const top = boardY + h * 0.81;
+    const buried = 0.16;
+    post.scale.set(0.36 * h, top + buried, 0.55 * h);
+    post.position.y = (top - buried) / 2;
+    board.scale.set(w, h, 0.46 * h);
+    board.position.set(w * 0.045, boardY, 0.2 * h);
+    grass.scale.setScalar(h);
+    contact.scale.set(0.55 * h, 0.35 * h, 1);
+    root.updateMatrixWorld(true);
   }
-  return {resize};
+
+  function update(camera: THREE.Camera, night: number) {
+    // Bright paint keeps the dark lettering readable in moonlight.
+    board.material.color.setRGB(
+      1 + 4 * night,
+      1 + 1.85 * night,
+      1 + 0.56 * night,
+    );
+
+    // Project the centre of the painted face, not the back of the plank.
+    anchor.set(0, 0.025, 0.35).applyMatrix4(board.matrixWorld).project(camera);
+    const left = ((1 + anchor.x) * halfWidth).toFixed(2);
+    const top = ((1 - anchor.y) * halfHeight).toFixed(2);
+    sign.style.setProperty('--face', `translate(${left}px, ${top}px)`);
+  }
+  return {resize, update};
 }

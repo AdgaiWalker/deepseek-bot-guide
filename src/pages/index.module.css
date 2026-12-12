@@ -126,6 +126,7 @@
   letter-spacing: 0.085em;
 }
 .sign {
+  --face: translate(50vw, 61cqh);
   position: absolute;
   left: max(37%, 50% - 17cqh);
   top: 57%;
@@ -136,6 +137,11 @@
   font-size: min(3.65cqh, 2.8vw);
   font-weight: 850;
   color: #412816;
+}
+.world[data-ready='true'] .sign {
+  left: 0;
+  top: 0;
+  transform: var(--face) translate(-50%, -50%);
 }
 .sign a {
   display: grid;

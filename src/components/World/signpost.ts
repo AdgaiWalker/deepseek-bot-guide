@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
-// Match the real link hit areas. The boards live in camera space so the
-// labels remain sharp and operable throughout the camera move.
-export function createSignpost(camera: THREE.Camera, links: HTMLElement[]) {
+// One board, aligned to the native link in camera space.
+export function createSignpost(camera: THREE.Camera, sign: HTMLElement) {
   const root = new THREE.Group();
+  root.position.z = -6;
   camera.add(root);
   const cube = new THREE.BoxGeometry();
   const color = new THREE.Color();
@@ -46,81 +46,55 @@ export function createSignpost(camera: THREE.Camera, links: HTMLElement[]) {
     [0xffaa29, -0.45, 0.44, 0.29, 0.13, 0.13, 0.1],
   ]);
 
-  const boards = links.map((_, index) => {
-    const planks: Box[] = [];
-    // Interlocking strips form the stepped arrow tip. Units are fractions
-    // of the plank's width and height, depth is in camera units.
-    function plank(c: number, y: number, z: number, inset: number) {
-      for (let i = 0; i < 5; i++) {
-        const left = -0.5 + inset / 5 + (i > 3 ? 0.018 : 0);
-        const right = 0.5 - i * 0.022 - inset / 5;
-        planks.push([
-          c,
-          (left + right) / 2,
-          y,
-          z - i * 0.007,
-          right - left,
-          1 - 0.18 * (4 - i) - 2 * inset,
-          0.09,
-        ]);
-      }
+  const planks: Box[] = [];
+  // Interlocking strips form the stepped arrow tip. Units are fractions
+  // of the plank's width and height, depth is in camera units.
+  function plank(c: number, y: number, z: number, inset: number) {
+    for (let i = 0; i < 5; i++) {
+      const left = -0.5 + inset / 5 + (i > 3 ? 0.018 : 0);
+      const right = 0.5 - i * 0.022 - inset / 5;
+      planks.push([
+        c,
+        (left + right) / 2,
+        y,
+        z - i * 0.007,
+        right - left,
+        1 - 0.18 * (4 - i) - 2 * inset,
+        0.09,
+      ]);
     }
-    plank(edge, -0.045, 0, 0);
-    plank(0x874424, -0.045, 0.08, 0.055);
-    plank(edge, 0.03, 0.16, 0);
-    plank(0xe88e35, 0.03, 0.23, 0.055);
-    plank(index === 0 ? 0xffd64f : 0xffcf83, 0.067, 0.3, 0.105);
-    planks.push(
-      [0xffefab, -0.04, 0.36, 0.36, 0.82, 0.09, 0.06],
-      [0xfffae3, -0.32, 0.36, 0.4, 0.22, 0.09, 0.02],
-      [0xd67d33, 0.24, -0.282, 0.36, 0.21, 0.035, 0.05],
-      [0xe99e4b, -0.29, -0.264, 0.36, 0.14, 0.038, 0.05],
-      [edge, -0.431, 0.035, 0.36, 0.031, 0.156, 0.05],
-      [0xffe7a4, -0.436, 0.06, 0.4, 0.013, 0.062, 0.05],
-    );
-    const mesh = build(planks);
-    mesh.rotation.z = (index % 2 ? -1 : 1) * 0.022;
-    return mesh;
-  });
+  }
+  plank(edge, -0.045, 0, 0);
+  plank(0x874424, -0.045, 0.08, 0.055);
+  plank(edge, 0.03, 0.16, 0);
+  plank(0xe88e35, 0.03, 0.23, 0.055);
+  plank(0xffd64f, 0.067, 0.3, 0.105);
+  planks.push(
+    [0xffefab, -0.04, 0.36, 0.36, 0.82, 0.09, 0.06],
+    [0xfffae3, -0.32, 0.36, 0.4, 0.22, 0.09, 0.02],
+    [0xd67d33, 0.24, -0.282, 0.36, 0.21, 0.035, 0.05],
+    [0xe99e4b, -0.29, -0.264, 0.36, 0.14, 0.038, 0.05],
+    [edge, -0.431, 0.035, 0.36, 0.031, 0.135, 0.05],
+    [0xffe7a4, -0.436, 0.06, 0.4, 0.013, 0.062, 0.05],
+  );
+  const board = build(planks);
+  board.rotation.set(0, -0.035, 0.022);
 
-  function resize(width: number, height: number) {
-    const unit = 10 / height;
-    const container = links[0]?.parentElement?.getBoundingClientRect();
-    if (!container) return;
-    links.forEach((link, i) => {
-      const x = container.left + link.offsetLeft;
-      const y = container.top + link.offsetTop;
-      const {offsetWidth: w, offsetHeight: h} = link;
-      boards[i].position.set(
-        (x + w / 2 - width / 2) * unit,
-        5 - (y + h / 2) * unit,
-        0,
-      );
-      boards[i].scale.set(w * unit, h * unit, 1);
-    });
-    const first = boards[0];
-    if (!first) return;
-    const top = first.position.y + first.scale.y * 0.84;
-    const foot = -3.4;
-    post.position.set(
-      first.position.x - first.scale.x * 0.12,
-      (top + foot) / 2,
-      -0.65,
-    );
-    post.scale.set(first.scale.y * 0.39, top - foot, 1);
+  function resize(viewport: DOMRect) {
+    const rect = sign.getBoundingClientRect();
+    const unit = 10 / viewport.height;
+    const x =
+      (rect.left - viewport.left + (rect.width - viewport.width) / 2) * unit;
+    const y = 5 - (rect.top - viewport.top + rect.height / 2) * unit;
+    const h = rect.height * unit;
+    board.position.set(x, y, 0);
+    board.scale.set(rect.width * unit, h, 1);
+    const top = y + h * 0.84;
+    const foot = -3.18;
+    post.position.set(x - board.scale.x * 0.045, (top + foot) / 2, -0.65);
+    post.scale.set(h * 0.37, top - foot, 1);
     grass.position.set(post.position.x, foot, -0.26);
-    grass.scale.setScalar(first.scale.y * 0.66);
+    grass.scale.setScalar(h * 0.66);
   }
-
-  function update(progress: number, zoom: number, focus: number) {
-    root.visible = progress > 0;
-    if (!root.visible) return;
-    root.position.set(0, (-10 * (1 - progress) ** 3) / zoom, -6);
-    root.scale.setScalar(1 / zoom);
-    boards.forEach((board, i) => {
-      board.material.color.setHex(i === focus ? 0xffe164 : 0xffffff);
-      board.rotation.y = i === focus ? -0.13 : -0.035;
-    });
-  }
-  return {resize, update};
+  return {resize};
 }

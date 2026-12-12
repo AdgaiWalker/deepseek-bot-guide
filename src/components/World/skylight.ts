@@ -115,12 +115,22 @@ export function createSkylight(camera: THREE.OrthographicCamera) {
         smoothstep(Math.abs(x), 2.55, 2.9),
         smoothstep(y, width < 10 ? 1.65 : 1.18, 1.85),
       );
-      const size = (i % 2 ? 0.045 : 0.073) * glow * clearText;
+      const clearHeader = Math.max(
+        smoothstep(Math.abs(x) / width, 0.32, 0.39),
+        1 - smoothstep(y, 3.68, 3.96),
+      );
+      const size = (i % 2 ? 0.045 : 0.073) * glow * clearText * clearHeader;
       if (size < 0.002) continue;
       for (let j = 1; j <= 34; j++) {
         const p = t - j * 0.009;
         if (p < 0) break;
-        const h = size * (1 - j / 35);
+        const h =
+          size *
+          (1 - j / 35) *
+          Math.max(
+            1 - smoothstep(y0 - dy * p, 3.72, 4.0),
+            smoothstep(Math.abs(x0 - dx * p) / width, 0.32, 0.39),
+          );
         lights.pixel(
           x0 - dx * p,
           y0 - dy * p,
@@ -146,11 +156,11 @@ export function createSkylight(camera: THREE.OrthographicCamera) {
     if (!sky.visible) return;
     sky.scale.setScalar(1 / camera.zoom);
     const width = 10 * aspect;
-    const portrait = aspect < 1;
+    const portrait = aspect <= 1;
     const x = portrait
-      ? -0.19 * width
+      ? -0.25 * width
       : -THREE.MathUtils.clamp(width * 0.25, 3, 3.55);
-    const y = portrait ? 3.52 : 0.99 - sunset * 0.36;
+    const y = portrait ? 0.86 : 0.99 - sunset * 0.36;
     const size =
       (portrait
         ? Math.min(0.32, aspect * 0.65)
@@ -172,7 +182,7 @@ export function createSkylight(camera: THREE.OrthographicCamera) {
     const tick = reduced ? 0 : time;
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      if (s.y > 3.95 && (s.x > 0.1 || s.x < -0.31)) continue;
+      if (s.y > 3.65 && s.y < 4.72 && Math.abs(s.x) < 0.36) continue;
       if (Math.hypot(s.x * width - x, s.y - y) < size * 18) continue;
       if (s.y < (portrait ? 1.77 : 1.24) && Math.abs(s.x * width) < 2.65)
         continue;

@@ -5,8 +5,8 @@ const water = -3.56;
 const {smoothstep, lerp} = THREE.MathUtils;
 
 function coast(x: number) {
-  const rise = x < 0 ? smoothstep(-x, 0, 3.3) : smoothstep(x, 2.8, 8.8);
-  return 4.35 - 5.8 * rise + 0.22 * Math.sin(3.3 * x);
+  const rise = x < 0 ? smoothstep(-x, 0, 3.3) : smoothstep(x, 3.6, 9.2);
+  return 4.35 - 5.05 * rise + 0.22 * Math.sin(3.3 * x);
 }
 
 function hill(x: number, z: number) {
@@ -153,7 +153,7 @@ export function createTerrain(scene: THREE.Scene) {
     }
   }
   for (const side of [-1, 1]) {
-    const summit = side < 0 ? 3.92 : 2.95;
+    const summit = side < 0 ? 3.18 : 2.8;
     cumulus(side * 9.6, -0.15, 5.7, 1.45, -22);
     cumulus(side * 8.6, 0.34, 2.45, summit * 0.74, -20);
     cumulus(side * 7.35, 0.21, 1.52, summit * 0.63, -19);
@@ -233,7 +233,7 @@ export function createTerrain(scene: THREE.Scene) {
       36,
       0.32,
       0.25,
-      [0x26b4fc, 0x11a1f0, 0x12c7ee, 0x5addea][Math.floor(i / 16)],
+      [0x1995de, 0x11afe9, 0x21c9dd, 0x5addea][Math.floor(i / 16)],
       between(0.92, 1.07),
     );
     for (let j = 0; j < 6; j++) {
@@ -289,9 +289,8 @@ export function createTerrain(scene: THREE.Scene) {
       }
     }
   }
-  island(-5.1, -5.9, 3.8, 0.52);
-  island(-0.39, -5.45, 0.58, 0.15);
-  island(4.86, -6.2, 1.24, 0.22);
+  island(-6.3, -5.9, 2.75, 0.45);
+  island(-1.18, -5.6, 0.54, 0.13);
   island(8.36, -3.4, 2.1, 0.4);
 
   function flower(x: number, y: number, z: number, size: number) {
@@ -347,10 +346,10 @@ export function createTerrain(scene: THREE.Scene) {
       const tint = onPath
         ? 0xffcf88
         : patch < -0.2
-          ? 0x83be34
+          ? 0x6db542
           : patch < 0.6
-            ? 0x97cf34
-            : 0xb6d83b;
+            ? 0x8acc43
+            : 0x9fd948;
       const shade = 1 - 0.45 * smoothstep(z, 8, 16);
       field.box(
         x,
@@ -398,11 +397,14 @@ export function createTerrain(scene: THREE.Scene) {
           rand(),
         );
         if (rand() < 0.1) flower(px, y + h, pz, between(0.18, 0.35));
-      } else if (rand() < 0.095 && z > 1) {
+      } else if (
+        rand() < (Math.abs(x) > 4 || z > 10 ? 0.065 : 0.024) &&
+        z > 1
+      ) {
         flower(px, y, pz, between(0.058, 0.11) * (1 + s * 1.12));
-      } else if (rand() < 0.66) {
+      } else if (rand() < 0.42) {
         const h = between(0.05, 0.16) * (1 + s * 0.64);
-        const tint = pick([0x90bd29, 0xf0ff57, 0xd1f33e, 0x60991f]);
+        const tint = pick([0x93c340, 0xc4e960, 0xaeed4a, 0x5c9b32]);
         foliage.box(
           px,
           y + h / 2,
@@ -471,13 +473,13 @@ export function createTerrain(scene: THREE.Scene) {
   const reflections = [0xffffff, 0xffbb74, 0x699ccc];
   return (time: number, theme: number, aspect = 16 / 9) => {
     // Keep the clouds framing the title in portrait, where only a sliver of water is visible.
-    const span = Math.min(1, aspect * 0.66);
-    const height = 0.54 + span * 0.46;
+    const span = Math.min(1.52, aspect * 0.61);
+    const height = 0.53 + Math.min(1, span) * 0.47;
     bank.scale.set(span, height, height);
     bank.position.x = span * 0.34 * Math.sin(time * 0.08);
     birds.scale.setScalar(height);
     birds.position.set(
-      span * (6.37 + 0.41 * Math.cos(time * 0.19)),
+      span * (5.82 + 0.55 * Math.cos(time * 0.19)),
       0.5 + 0.1 * Math.sin(time * 0.74),
       -12,
     );

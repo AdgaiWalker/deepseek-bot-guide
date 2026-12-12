@@ -4,6 +4,7 @@ import {createTerrain, plantingSpot} from './terrain';
 import {createLetters} from './letters';
 import {createGarden} from './garden';
 import {createSkylight} from './skylight';
+import {createBeacon} from './beacon';
 import {createSignpost} from './signpost';
 
 const {clamp, damp, lerp, smoothstep} = THREE.MathUtils;
@@ -21,7 +22,7 @@ const daylight = [
 
 export function mountWorld(
   canvas: HTMLCanvasElement,
-  paths: HTMLElement,
+  sign: HTMLElement,
   ready: (ok: boolean) => void,
 ) {
   const context = canvas.getContext('webgl2', {alpha: true, antialias: true});
@@ -56,6 +57,7 @@ export function mountWorld(
   world.fog = fog;
   const terrain = createTerrain(world);
   const garden = createGarden(world);
+  const beacon = createBeacon(world);
   const bot = createRobot();
   const mills = [createMill(), createMill()];
   world.add(bot.root, ...mills.map((m) => m.root));
@@ -63,14 +65,13 @@ export function mountWorld(
   camera.add(title);
   title.ripple(0);
   const stars = createSkylight(camera);
-  const signs = createSignpost(camera, Array.from(paths.querySelectorAll('a')));
+  const signpost = createSignpost(camera, sign);
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let talking: HTMLAudioElement | null = null;
   const pointer = new THREE.Vector2();
   const gaze = new THREE.Vector3();
   const ray = new THREE.Raycaster();
-  const aim = new THREE.Vector3();
   let aspect = 1,
     theme = 0,
     sunset = 0,
@@ -84,10 +85,7 @@ export function mountWorld(
     tracking = false,
     waving = false,
     waveUntil = 0;
-  let entering = false,
-    travel = 0,
-    previousTravel = -1,
-    focus = -1,
+  let lampActive = false,
     shower = -Infinity;
   let intro = !reduced.matches,
     driftX = 0,
@@ -104,78 +102,52 @@ export function mountWorld(
     camera.right = 5 * aspect;
     camera.updateProjectionMatrix();
     const small = aspect <= 1;
-    bot.root.position.set(
-      Math.min(2.9, aspect * 1.85),
-      -1.45,
-      small ? 7.5 : 5.5,
+    // The field, the post and the traveller are composed as one group.
+    const botX = small ? 1.99 * aspect : Math.min(1.72, 1.21 * aspect);
+    bot.root.position.set(botX, -1.45, small ? 7.35 : 6.57);
+    bot.root.scale.setScalar(
+      small ? Math.min(0.97, aspect * 1.94) : Math.min(1.32, aspect * 1.04),
+    );
+    beacon.root.position.set(
+      small ? aspect * 2.68 : 2.42 * aspect,
+      -3.56,
+      small ? -8.1 : -7.7,
+    );
+    beacon.root.scale.setScalar(
+      small ? Math.min(0.71, aspect * 0.98) : Math.min(0.95, aspect * 0.54),
     );
     mills.forEach(({root}, i) => {
       root.position.set(
-        -Math.min(5.5 + 1.65 * i, aspect * (3.15 + 1.32 * i)),
+        -aspect * (small ? 3.98 + i * 0.82 : 3.03 + i * 1.07),
         -1.45,
         small ? 1 : 0,
       );
       root.rotation.y = -0.3;
-      root.scale.setScalar((i ? 0.51 : 0.72) * Math.min(1, aspect + 0.25));
+      root.scale.setScalar((i ? 0.44 : 0.67) * Math.min(1, aspect * 0.85));
+      root.visible = !small || i === 0;
     });
-    signs.resize(w, h);
+    signpost.resize(canvas.getBoundingClientRect());
     dirty = true;
   }
 
   function moveCamera(dt: number) {
     const small = aspect <= 1;
-    const speed = reduced.matches ? 1 : dt / 0.48;
-    travel = clamp(travel + (entering ? speed : -speed), 0, 1);
-    const progress = smoothstep(travel, 0, 1);
-    const zoom = lerp(
-      1,
-      small ? Math.min(1.65, 0.7 + 1.54 * aspect) : 1.94,
-      progress,
-    );
-    if (camera.zoom !== zoom) {
-      camera.zoom = zoom;
-      camera.updateProjectionMatrix();
-    }
-    // Orbit around the ridge, so near flowers and distant clouds slide at
-    // different speeds. Keep the traveller in reach at both ends of the path.
+    // Orbit around the ridge for parallax without shifting the sign.
     driftX = reduced.matches ? 0 : damp(driftX, pointer.x, 5, dt);
     driftY = reduced.matches ? 0 : damp(driftY, pointer.y, 5, dt);
     camera.rotation.set(-angle + driftY * 0.009, driftX * 0.02, 0, 'YXZ');
-    const {x, y, z} = bot.root.position;
-    const dx = x - ((small ? 2 : 1.95) * aspect) / zoom;
-    const dy =
-      y * Math.cos(angle) - z * Math.sin(angle) + (small ? 3.6 : 3) / zoom;
-    aim.set(
-      dx * progress,
-      dy * progress * Math.cos(angle),
-      -dy * progress * Math.sin(angle),
-    );
     camera.position
       .set(0, 0, Math.hypot(8, 30))
-      .applyQuaternion(camera.quaternion)
-      .add(aim);
+      .applyQuaternion(camera.quaternion);
     camera.updateMatrixWorld();
-    title.visible = progress < 0.75;
-    title.position.set(
-      0,
-      (2.34 +
-        (reduced.matches ? 0 : 0.045 * Math.sin(elapsed * 1.4)) +
-        progress * 5) /
-        zoom,
-      -8,
-    );
-    title.rotation.set(-driftY * 0.065, driftX * 0.12, 0);
-    title.scale.setScalar(Math.min(1.08, aspect * 0.85) / zoom);
-    const u = 0.5 + (pointer.x * 5 * aspect) / (10.5 * title.scale.x * zoom);
-    const v =
-      0.5 -
-      ((pointer.y * 5) / zoom - title.position.y) / (1.99 * title.scale.y);
-    title.react(elapsed, tracking && !entering ? u : -1, v, reduced.matches);
-    signs.update(progress, zoom, focus);
-    if (travel !== previousTravel) {
-      paths.style.setProperty('--drop', 100 * (1 - progress) ** 3 + 'dvh');
-      previousTravel = travel;
-    }
+    const bob = reduced.matches ? 0 : 0.036 * Math.sin(elapsed * 1.4);
+    title.position.set(0, (small ? 2.5 : 2.31) + bob, -8);
+    title.rotation.set(-driftY * 0.055, driftX * 0.105, 0);
+    title.scale.setScalar(Math.min(0.9, aspect * (small ? 0.63 : 0.51)));
+    const u = 0.5 + (pointer.x * 5 * aspect) / (10.5 * title.scale.x);
+    const v = 0.5 - (pointer.y * 5 - title.position.y) / (1.99 * title.scale.y);
+    title.react(elapsed, tracking ? u : -1, v, reduced.matches);
+    beacon.update(reduced.matches ? 0 : elapsed, night, Number(lampActive));
   }
 
   function draw(now: number) {
@@ -204,11 +176,11 @@ export function mountWorld(
     terrain(t, theme, aspect);
     if (intro && elapsed >= 0.91) {
       intro = false;
-      if (!entering && !reduced.matches) waveUntil = now + 1050;
+      if (!reduced.matches) waveUntil = now + 1050;
     }
     waving = now < waveUntil;
     gaze.copy(bot.root.position);
-    gaze.y += 1.18;
+    gaze.y += 1.18 * bot.root.scale.y;
     gaze.project(camera);
     const x = (pointer.x - gaze.x) * aspect,
       y = pointer.y - gaze.y;
@@ -234,9 +206,11 @@ export function mountWorld(
 
   function move(e: PointerEvent) {
     if (reduced.matches) return;
+    const rect = canvas.getBoundingClientRect();
+    if (e.clientY < rect.top) return leave();
     pointer.set(
-      (2 * e.clientX) / canvas.clientWidth - 1,
-      1 - (2 * e.clientY) / canvas.clientHeight,
+      (2 * (e.clientX - rect.left)) / rect.width - 1,
+      1 - (2 * (e.clientY - rect.top)) / rect.height,
     );
     tracking = true;
   }
@@ -275,7 +249,7 @@ export function mountWorld(
   reduced.addEventListener('change', resize);
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  observer.observe(paths);
+  observer.observe(sign);
   resize();
   if (intro) garden.arrive(bot.antennaTip(), aspect * 10);
   draw(performance.now());
@@ -297,18 +271,8 @@ export function mountWorld(
       garden.plant(bot.antennaTip(), plantingSpot(ray.ray), theme, elapsed);
       dirty = true;
     },
-    journey(go: boolean) {
-      entering = go;
-      focus = -1;
-      if (go) {
-        intro = false;
-        signs.resize(canvas.clientWidth, canvas.clientHeight);
-      }
-
-      dirty = true;
-    },
-    highlight(index: number) {
-      focus = index;
+    light(active: boolean) {
+      lampActive = active;
       dirty = true;
     },
     wave(clip: HTMLAudioElement | null) {

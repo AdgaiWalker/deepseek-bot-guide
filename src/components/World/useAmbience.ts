@@ -102,26 +102,38 @@ function playScene(ctx: AudioContext, scene: number) {
 }
 
 export function useAmbience(scene: number) {
-  const greetingUrl = useBaseUrl('/audio/loop-loop.wav');
+  const greetingUrl = useBaseUrl('/audio/loop-loop.wav?v=3');
   const voice = useRef<HTMLAudioElement | null>(null);
   const [audio, setAudio] = useState<AudioContext | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+
+  useEffect(() => {
+    // The greeting is played by the robot tap, independently of ambient audio.
+    if (typeof Audio !== 'function') return;
+    const clip = new Audio(greetingUrl);
+    clip.volume = 0.58;
+    voice.current = clip;
+    const pauseWhenHidden = () => {
+      if (document.hidden) clip.pause();
+    };
+    document.addEventListener('visibilitychange', pauseWhenHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', pauseWhenHidden);
+      clip.pause();
+      voice.current = null;
+    };
+  }, [greetingUrl]);
 
   useEffect(() => {
     if (!audio) {
       setUnavailable(typeof window.AudioContext !== 'function');
       return;
     }
-    const clip = new Audio(greetingUrl);
-    clip.volume = 0.58;
-    voice.current = clip;
     return () => {
-      clip.pause();
-      voice.current = null;
       // 给当前场景留出淡出时间。
       window.setTimeout(() => void audio.close().catch(() => {}), 210);
     };
-  }, [audio, greetingUrl]);
+  }, [audio]);
 
   const resume = useCallback((ctx: AudioContext) => {
     void ctx
@@ -136,7 +148,6 @@ export function useAmbience(scene: number) {
       stop?.();
       if (document.hidden) {
         stop = undefined;
-        voice.current?.pause();
         void audio.suspend().catch(() => {});
       } else {
         resume(audio);
@@ -166,13 +177,11 @@ export function useAmbience(scene: number) {
     }
   }
 
-  function chime(action: 'seed' | 'wave' | 'go' | 'back') {
+  function chime(action: 'seed' | 'wave') {
     if (!audio || audio.state !== 'running') return;
     const notes = {
       seed: [659, 988, 1318],
       wave: [784, 1047],
-      go: [523, 659, 784, 1047],
-      back: [784, 523],
     }[action];
     notes.forEach((hz, i) => {
       const at =
@@ -191,7 +200,7 @@ export function useAmbience(scene: number) {
 
   function greet() {
     const clip = voice.current;
-    if (!audio || !clip || document.hidden) return null;
+    if (!clip || document.hidden) return null;
     // One voice at a time, even when the user taps repeatedly.
     if (!clip.paused && !clip.ended) return clip;
     clip.currentTime = 0;

@@ -194,7 +194,7 @@ export function createRobot() {
   const scarf = blocks(figure, cloth);
   scarf.frustumCulled = false;
   const matrix = new THREE.Matrix4();
-  const {clamp, damp} = THREE.MathUtils;
+  const {clamp, damp, smoothstep} = THREE.MathUtils;
   let greeting = 0;
   let lastTime = 0;
   let waving = false;
@@ -202,6 +202,12 @@ export function createRobot() {
   let turn = 0;
   let pitch = 0;
   let tilt = 0;
+
+  // The short upward call and longer answer follow playback, including a
+  // slow first load. Silent greetings keep the normal wave animation.
+  function syllable(t: number, center: number, width: number) {
+    return 1 - smoothstep(Math.abs(t - center), 0.024, width);
+  }
 
   function update(
     time: number,
@@ -216,7 +222,7 @@ export function createRobot() {
     lastTime = time;
     if (wave && !waving && time - hopStart > 0.6) hopStart = time;
     waving = wave;
-    const age = time - hopStart;
+    const age = voiceTime >= 0 ? voiceTime : time - hopStart;
     greeting = reduced ? Number(wave) : damp(greeting, Number(wave), 12, delta);
 
     // The eyes find the pointer first. The heavier helmet follows a beat later.
@@ -230,17 +236,17 @@ export function createRobot() {
     );
     eyes.visible = greeting < 0.28;
     smile.visible = !eyes.visible;
-    // The two vowels peak at 0.10s and 0.47s in loop-loop.wav.
-    const beat = Math.min(
-      Math.abs(voiceTime - 0.1),
-      Math.abs(voiceTime - 0.47),
-    );
-    const vowel = reduced
-      ? 0
-      : 1 - THREE.MathUtils.smoothstep(beat, 0.02, 0.12);
+    const speech = reduced ? -1 : voiceTime;
+    const call = syllable(speech, 0.13, 0.095);
+    const answer = syllable(speech, 0.44, 0.135);
+    const vowel = Math.max(call, answer);
     mouth.visible = vowel > 0.03;
     mouth.scale.y = vowel;
-    antenna.scale.setScalar(1 + vowel * 0.16);
+    const bounce = Math.max(
+      syllable(speech, 0.17, 0.12),
+      syllable(speech, 0.48, 0.15),
+    );
+    antenna.scale.setScalar(1 + bounce * 0.12);
     if (reduced) time = 0;
 
     // Compress while grounded, follow a parabola in flight, then cushion the landing.
@@ -258,13 +264,13 @@ export function createRobot() {
     const breath = Math.sin(time * 2.3);
     head.position.set(-4 + 8 * greeting, 119 + breath * 1.4, 0);
     head.rotation.set(
-      -0.17 - pitch * 0.23 - lift * 0.08,
+      -0.17 - pitch * 0.23 - lift * 0.08 - call * 0.1 + answer * 0.12,
       -0.62 +
         0.08 * Math.sin(time * 1.3) +
         greeting * 0.35 +
         tilt * 0.25 +
         glance * (glance > 0 ? 0.88 : 0.23),
-      -0.13 + breath * 0.055 + tilt * 0.28,
+      -0.13 + breath * 0.055 + tilt * 0.28 + call * 0.13,
       'YXZ',
     );
     antenna.rotation.z =

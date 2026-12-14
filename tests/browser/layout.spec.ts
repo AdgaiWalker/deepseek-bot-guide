@@ -1,6 +1,7 @@
 import {expect, test} from 'playwright/test';
 import fc from 'fast-check';
 import {languages} from '../../src/domain/languages';
+import {buildSidebarsFromTree, goodloopTree} from '../../src/goodloop-tree';
 import {readFileSync} from 'node:fs';
 
 const pathFor = (locale: string) => locale === 'zh-Hans' ? '' : '/' + locale;
@@ -111,10 +112,11 @@ test('文档进场、菜单宽限、键盘焦点以及重新展开的侧栏', as
   await page.keyboard.press('Escape');
   await expect(menu).toHaveJSProperty('open', false);
   await expect(trigger).toBeFocused();
+  const expectedGuideCount = buildSidebarsFromTree(goodloopTree).guide.reduce((n, g) => n + g.items.length, 0);
   const links = page.locator('.theme-doc-sidebar-item-link .menu__link');
-  await expect(links).toHaveCount(6);
+  await expect(links).toHaveCount(expectedGuideCount);
   const labels = await links.allTextContents();
-  expect(labels.map(text => parseInt(text))).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(labels.map(text => parseInt(text))).toEqual(Array.from({length: expectedGuideCount}, (_, i) => i + 1));
   await page.locator('.theme-doc-sidebar-menu .menu__link--sublist').first().click();
   await trigger.click();
   await menu.locator('.handbook-entry').nth(1).click();

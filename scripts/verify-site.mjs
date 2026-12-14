@@ -74,6 +74,7 @@ async function verifyLocale(locale) {
   const originals = new Map([
     [baseUrl + 'knowledge/updates.json', 'application/json'], [siteIndex, 'text/plain'],
     [caseHref, 'text/markdown'], [promptHref, 'text/markdown'],
+    ...(baseUrl === '/' ? [['/.well-known/river.json', 'application/json']] : []),
     ...readbackPaths.map(h => [h, 'application/json']),
     ...search.filter(r => r.file).map(r => [r.href, 'text/markdown']),
     ...search.filter(r => !r.file && !r.section).map(r => [`${baseUrl}articles/${r.href.slice(baseUrl.length).replace(/\/$/, '')}.md`, 'text/markdown']),
@@ -184,6 +185,14 @@ async function verifyLocale(locale) {
     assert(index.includes(`](./${path.slice(baseUrl.length)})`), `AI 索引缺少文章原文 ${path}`);
     const page = baseUrl + path.slice(baseUrl.length + 'articles/'.length, -'.md'.length);
     assert.equal(output.get(path), copy[page], `${path} 的 AI 原文与复制源不一致`);
+  }
+  if (baseUrl === '/') {
+    const river = JSON.parse(output.get('/.well-known/river.json'));
+    assert.equal(river.contract, 'stream-river/v1', '/.well-known/river.json 协议版本不符');
+    assert.equal(river.role, 'river', '/.well-known/river.json 角色必须为 river');
+    assert.equal(river.river?.id, 'goodloop', '/.well-known/river.json 缺少 goodloop 大河身份');
+    assert(Array.isArray(river.streams) && river.streams.some(s => s.id === 'iwalk'), '/.well-known/river.json 缺少 iwalk 水流登记');
+    assert(Array.isArray(river.confluences), '/.well-known/river.json 缺少 confluences 列表');
   }
   console.log(`${locale}：${pages.size} 个页面与 ${originals.size} 份公开文件通过`);
 }

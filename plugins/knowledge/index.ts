@@ -7,6 +7,8 @@ import type {LoadContext, Plugin} from '@docusaurus/types';
 import {teamPreset} from '../../content/knowledge/team-preset.ts';
 import {resolveArticleLinks} from '../../scripts/article-markdown.mts';
 import {prepareTasks} from '../../scripts/prepare-content.mts';
+import {validateGoodloopTree, type GoodloopTree} from '../../src/domain/navigation.ts';
+import {buildRiverManifest, GOODLOOP_RIVER_ORIGIN, RIVER_MANIFEST_PATH} from '../../src/domain/river.ts';
 import {checklistItems} from '../../src/knowledge/checklist.ts';
 import {documentKey, expandKnowledge, knowledgeMarkdown, type KnowledgePluginData, type PublicKnowledge, type SearchRecord} from '../../src/knowledge/public.ts';
 import {publicUpdate} from '../../src/knowledge/updates.ts';
@@ -37,7 +39,14 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
   return {
     name: 'diybot-knowledge',
     getPathsToWatch() {
-      return [join(contentDir, '*.md'), join(contentDir, 'llms.txt'), join(siteDir, 'content/knowledge/**/*.ts'), readback, desktopReadback];
+      return [
+        join(contentDir, '*.md'),
+        join(contentDir, 'llms.txt'),
+        join(siteDir, 'content/goodloop-tree.json'),
+        join(siteDir, 'content/knowledge/**/*.ts'),
+        readback,
+        desktopReadback,
+      ];
     },
     configureWebpack() {
       if (dev) {
@@ -95,9 +104,23 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       const fileSearch = Object.entries(searchableFiles).map(([href, body]): SearchRecord => ({
         href, title: labels[href] ?? /^# (.+)$/m.exec(body)?.[1] ?? href, text: searchText(body), file: true,
       }));
+      const riverManifestFile: Record<string, string> = {};
+      if (isDefault) {
+        const treeRaw = JSON.parse(await readFile(join(siteDir, 'content/goodloop-tree.json'), 'utf8')) as unknown;
+        const treeCheck = validateGoodloopTree(treeRaw);
+        if (!treeCheck.ok) throw new Error(`goodloop-tree.json 非法：${treeCheck.errors.join('; ')}`);
+        const titlesByDoc = new Map(published.map(doc => [doc.id, doc.title]));
+        const riverManifest = buildRiverManifest(
+          treeRaw as GoodloopTree,
+          titlesByDoc,
+          context.siteConfig.url || GOODLOOP_RIVER_ORIGIN,
+        );
+        riverManifestFile[RIVER_MANIFEST_PATH] = JSON.stringify(riverManifest, null, 2) + '\n';
+      }
       const nextFiles: Record<string, string> = {
         'knowledge/updates.json': JSON.stringify(publicUpdate(data), null, 2) + '\n',
         'llms.txt': [llms.trimEnd(), '', `## ${t('文章原文')}`, '', ...published.map(({href, title}) => `- [${title}](./${href})`), ''].join('\n'),
+        ...riverManifestFile,
         ...Object.fromEntries(published.map(({href, markdown}) => [href, markdown])),
         ...Object.fromEntries(Object.entries(searchableFiles).map(([href, body]) => [href.slice(baseUrl.length), body])),
         [`knowledge/evidence/${teamPreset.slug}.json`]: evidenceJson,

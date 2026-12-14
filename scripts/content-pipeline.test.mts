@@ -123,7 +123,7 @@ test('公开投影与复制源字节一致，草稿和未列出页面不进入�
   const siteDir = await mkdtemp(join(tmpdir(), 'diybot-projection-'));
   t.after(() => rm(siteDir, {force: true, recursive: true}));
   const paths = ['content/first-case.md', 'content/compare-sources.md', 'content/review-checklist.md',
-    'content/review-handoff.md', 'content/llms.txt',
+    'content/review-handoff.md', 'content/llms.txt', 'content/goodloop-tree.json',
     'knowledge-sample/readback-v047.json', 'knowledge-sample/desktop-readback-v047.json'];
   await Promise.all(['docs', 'content', 'knowledge-sample'].map(dir => mkdir(join(siteDir, dir))));
   await Promise.all(paths.map(name => writeFile(join(siteDir, name), read(name))));
@@ -161,6 +161,9 @@ test('公开投影与复制源字节一致，草稿和未列出页面不进入�
     assert.match(llms, /\.\/articles\/start\/visible\.md/);
     assert.doesNotMatch(llms + JSON.stringify(index), /unlisted|draft/);
     assert.equal(Object.hasOwn(originals, '/guide/start/draft'), false);
+    const river = JSON.parse(await readFile(join(outDir, '.well-known/river.json'), 'utf8'));
+    assert.equal(river.contract, 'stream-river/v1');
+    assert.equal(river.role, 'river');
   }
 
   await writeFile(join(outDir, 'start/information.html'), '<h2 id="changed">Heading</h2>');

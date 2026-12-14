@@ -3,6 +3,9 @@
 /* Keep Markdown headings and MDX header wrappers inside the reading column. */
 .pageHeaderRow > :first-child {min-inline-size: 0; max-inline-size: 100%;}
 .pageHeader .pageHeaderRow h1 {margin: 0; text-wrap: balance;}
+.streamOrigin {margin: 0.45rem 0 0; font-size: 0.85rem; color: var(--gl-muted);}
+.streamOrigin a {color: var(--gl-muted); text-decoration: underline; text-underline-offset: 0.25em; text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);}
+.streamOrigin a:hover {color: var(--ifm-link-color); text-decoration-color: currentColor;}
 @container doc-header (min-width: 520px) {
   .pageHeaderRow {flex-direction: row; align-items: center; justify-content: space-between; gap: 1rem;}
 }

@@ -1,13 +1,15 @@
 import * as v from 'valibot';
 
 export const docBase = 'start';
+export const streamSourcePattern = /^[a-z][a-z0-9-]{1,31}:[A-Za-z0-9][\w-]*(?:\/[\w-]+)*$/;
 
 // Construct the schema only during validation. The browser only needs docBase.
 function navigationSchema() {
   const name = v.pipe(v.string(), v.nonEmpty(), v.check(text => text.trim() === text));
   const common = {id: name, title: name};
   const route = v.pipe(name, v.regex(/^\/[\w-]+(?:\/[\w-]+)*$/));
-  const page = v.object({doc: v.pipe(name, v.regex(/^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i)), source: v.optional(name)});
+  const source = v.pipe(name, v.regex(streamSourcePattern, 'source 必须是 <streamId>:<slug> 坐标'));
+  const page = v.object({doc: v.pipe(name, v.regex(/^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i)), source: v.optional(source)});
   const pages = v.pipe(v.array(page), v.nonEmpty());
   const group = v.object({...common, kind: v.literal('group'), pages});
   const section = v.pipe(v.object({

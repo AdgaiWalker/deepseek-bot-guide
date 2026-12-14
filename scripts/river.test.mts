@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import fc from 'fast-check';
+import {
+  buildRiverManifest,
+  buildStreamPostUrl,
+  findStreamOriginForDoc,
+  parseStreamSource,
+  REGISTERED_STREAMS,
+  STREAM_RIVER_CONTRACT_VERSION,
+} from '../src/domain/river.ts';
+import {goodloopTree, validateGoodloopTree, type GoodloopTree} from '../src/goodloop-tree.ts';
+
+test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单并支持多支流扩展', () => {
+  assert.deepEqual(parseStreamSource('iwalk:ferry-theory'), {streamId: 'iwalk', slug: 'ferry-theory'});
+  assert.deepEqual(parseStreamSource('other-blog:2026/note'), {streamId: 'other-blog', slug: '2026/note'});
+  for (const invalid of [null, undefined, '', 'iwalk', 'iwalk:', ':slug', 'IWALK:a', 'iwalk:../secret']) {
+    assert.equal(parseStreamSource(invalid), null);
+  }
+
+  const expanded: GoodloopTree = structuredClone(goodloopTree);
+  const handbook = expanded.children.find(n => n.id === 'prompt-handbook');
+  assert(handbook?.kind === 'section' && handbook.children);
+  const beginner = handbook.children.find(g => g.id === 'beginner');
+  assert(beginner);
+  beginner.pages.push({doc: 'ferry-theory', source: 'iwalk:ferry-theory'});
+
+  const info = expanded.children.find(n => n.id === 'information');
+  assert(info?.kind === 'section' && info.pages);
+  info.pages.push({doc: 'tributary-note', source: 'guest-blog:field/note'});
+
+  assert.equal(validateGoodloopTree(expanded).ok, true);
+
+  const titles = new Map([
+    ['ferry-theory', '渡论构建'],
+    ['tributary-note', '支流笔记'],
+  ]);
+  const m1 = buildRiverManifest(expanded, titles, 'https://goodloop.si');
+  const m2 = buildRiverManifest(expanded, titles, 'https://goodloop.si/');
+  assert.deepEqual(m1, m2);
+  assert.equal(m1.contract, STREAM_RIVER_CONTRACT_VERSION);
+  assert.equal(m1.role, 'river');
+  assert.equal(m1.streams[0]?.id, 'iwalk');
+  assert.deepEqual(m1.confluences, [
+    {
+      doc: 'ferry-theory',
+      title: '渡论构建',
+      url: 'https://goodloop.si/start/ferry-theory',
+      groupId: 'beginner',
+      groupTitle: '入门',
+      groupPath: ['Prompt 手册', '入门'],
+      source: 'iwalk:ferry-theory',
+      streamId: 'iwalk',
+      slug: 'ferry-theory',
+      sourceUrl: 'https://www.iwalk.pro/posts/ferry-theory',
+    },
+    {
+      doc: 'tributary-note',
+      title: '支流笔记',
+      url: 'https://goodloop.si/start/tributary-note',
+      groupId: 'information',
+      groupTitle: '信息',
+      groupPath: ['信息'],
+      source: 'guest-blog:field/note',
+      streamId: 'guest-blog',
+      slug: 'field/note',
+      sourceUrl: null,
+    },
+  ]);
+
+  const origin = findStreamOriginForDoc(expanded, 'ferry-theory');
+  assert(origin);
+  assert.equal(origin.stream.id, 'iwalk');
+  assert.equal(origin.sourceUrl, 'https://www.iwalk.pro/posts/ferry-theory');
+  // 原生页面与未登记支流返回 null，保证零 DOM 干扰
+  assert.equal(findStreamOriginForDoc(expanded, 'first-task'), null);
+  assert.equal(findStreamOriginForDoc(expanded, 'tributary-note'), null);
+});
+
+test('validateGoodloopTree 拒绝格式非法的 page.source 坐标', () => {
+  const bad: GoodloopTree = structuredClone(goodloopTree);
+  const tools = bad.children.find(n => n.id === 'tools');
+  assert(tools?.kind === 'section' && tools.pages);
+  tools.pages[0] = {doc: 'tools', source: 'invalid-source'};
+  assert.equal(validateGoodloopTree(bad).ok, false);
+});
+
+test('static/_headers 与 vercel.json 为 /.well-known/river.json 配置 UTF-8 与开放 CORS 头', () => {
+  const headers = readFileSync(new URL('../static/_headers', import.meta.url), 'utf8');
+  assert.match(headers, /\/\.well-known\/river\.json\s*\n\s*Content-Type:\s*application\/json;\s*charset=utf-8\s*\n\s*Access-Control-Allow-Origin:\s*\*/);
+
+  const vercel = JSON.parse(
+    readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'),
+  ) as {headers: Array<{source: string; headers: Array<{key: string; value: string}>}>};
+  const headerOf = (source: string, key: string) =>
+    vercel.headers
+      .find(rule => rule.source === source)
+      ?.headers.find(entry => entry.key.toLowerCase() === key.toLowerCase())?.value;
+
+  assert.equal(headerOf('/.well-known/river.json', 'Content-Type'), 'application/json; charset=utf-8');
+  assert.equal(headerOf('/.well-known/river.json', 'Access-Control-Allow-Origin'), '*');
+});
+
+test('属性测试：任意合法 <streamId>:<slug> 坐标在解析、URL 构造与清单投影间保持一致', () => {
+  const slugArb = fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,20}$/);
+  const stream = REGISTERED_STREAMS[0]!;
+  fc.assert(fc.property(slugArb, slug => {
+    const source = `${stream.id}:${slug}`;
+    const parsed = parseStreamSource(source);
+    assert.deepEqual(parsed, {streamId: stream.id, slug});
+    const url = buildStreamPostUrl(stream, slug);
+    assert.equal(url, `${stream.origin}/posts/${slug}`);
+  }), {seed: 20261214, numRuns: 100});
+});

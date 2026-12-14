@@ -1,4 +1,4 @@
-.controls {display: flex; align-items: center; gap: 0.1rem;}
+.controls {display: flex; align-items: center;}
 .action, .knob {display: grid; place-items: center;}
 .action {
   padding: 0;
@@ -10,10 +10,8 @@
   border: 0;
   border-radius: 0.55rem;
 }
-.action:last-of-type {width: 36px;}
-.action:last-of-type:hover {background: var(--gl-surface);}
 @media (max-width: 996px) {
-  .action, .action:last-of-type {width: 44px; height: 44px;}
+  .action {width: 44px; height: 44px;}
 }
 .track {
   display: block;

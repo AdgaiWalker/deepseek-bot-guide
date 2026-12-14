@@ -155,6 +155,27 @@ body:has(dialog[open]) {overflow: hidden;}
   border-top: var(--gl-line);
 }
 .footer a {color: inherit; font-size: 0.875rem; text-decoration: underline; text-underline-offset: 0.2em;}
+.footer__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.65rem;
+}
+.footer__meta .footer__copyright {margin: 0;}
+.footer__sep {color: var(--gl-muted); font-size: 0.875rem; user-select: none;}
+.footer__preferences {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.footer__preferences:hover {color: var(--ifm-color-primary);}
 
 html.docs-doc-page {scrollbar-gutter: stable;}
 .docs-doc-page main > .container {padding-inline: 1.25rem;}
@@ -242,50 +263,47 @@ html.docs-doc-page {scrollbar-gutter: stable;}
   }
   .navbar__items--right > .guide-menu:not([data-locale-menu]) {padding-inline: 0.7rem;}
   .navbar__items--right > .navbar-page-link {
-    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     order: 1;
-    min-block-size: 2.25rem;
-    min-inline-size: 2.25rem;
-    margin-inline-start: 0.9rem;
-    padding: 0.32rem 0.82rem;
-    font-size: 0.84rem;
+    min-block-size: 1.9rem;
+    margin-inline-start: 1.25rem;
+    padding: 0.28rem 0.85rem;
+    font-size: 0.8125rem;
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
-    color: var(--ifm-color-content);
-    background: var(--gl-surface);
-    border: var(--gl-line);
+    color: #fff;
+    background: #1b263b;
+    border: 1px solid transparent;
     border-radius: 999px;
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
-  }
-  .navbar__items--right > .navbar-page-link::before {
-    content: '';
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: -0.82rem;
-    inline-size: 1px;
-    block-size: 16px;
-    background: var(--ifm-toc-border-color);
-    transform: translateY(-50%);
-    pointer-events: none;
+    transition: background-color 150ms ease, color 150ms ease;
   }
   .navbar__items--right > .navbar-page-link:hover {
-    color: var(--ifm-color-primary);
-    background: color-mix(in srgb, var(--gl-accent-soft) 65%, var(--gl-surface));
-    border-color: color-mix(in srgb, var(--ifm-color-primary) 28%, var(--ifm-toc-border-color));
+    color: #fff;
+    background: var(--ifm-color-primary-dark);
   }
   .navbar__items--right > .navbar-page-link.navbar__link--active {
-    color: var(--ifm-color-primary);
-    background: var(--gl-accent-soft);
-    border-color: color-mix(in srgb, var(--ifm-color-primary) 32%, transparent);
+    color: #fff;
+    background: var(--ifm-color-primary);
     font-weight: 600;
+  }
+  html[data-theme='dark'] .navbar__items--right > .navbar-page-link {
+    color: #121824;
+    background: #dbe3f0;
+  }
+  html[data-theme='dark'] .navbar__items--right > .navbar-page-link:hover {
+    color: #121824;
+    background: #f4f7ff;
+  }
+  html[data-theme='dark'] .navbar__items--right > .navbar-page-link.navbar__link--active {
+    color: #121824;
+    background: var(--ifm-color-primary);
   }
   .navbar__items--right > .guide-menu[data-locale-menu] {
     order: 2;
-    margin-inline-start: 0.3rem;
+    margin-inline-start: 0.45rem;
     padding-inline: 0.15rem;
   }
   .navbar__items--right > div:has([data-appearance]) {
@@ -301,8 +319,8 @@ html.docs-doc-page {scrollbar-gutter: stable;}
     block-size: 16px;
     background: var(--ifm-toc-border-color);
   }
-  .navbar__items--right > div:has([data-appearance])::before {margin-inline: 0.35rem 0.45rem;}
-  .navbar__items--right > div:has([data-appearance])::after {margin-inline: 0.25rem 0.25rem;}
+  .navbar__items--right > div:has([data-appearance])::before {margin-inline: 0.35rem 0.4rem;}
+  .navbar__items--right > div:has([data-appearance])::after {margin-inline: 0.4rem 0.3rem;}
   .navbar__items--right > .header-github-link {
     display: inline-flex;
     align-items: center;
@@ -359,11 +377,10 @@ html.docs-doc-page {scrollbar-gutter: stable;}
   .navbar__brand {margin-right: 0.65rem;}
   .navbar__items--right > .navbar__link:not(.navbar-page-link):not(.header-github-link),
   .navbar__items--right > .guide-menu:not([data-locale-menu]) {padding-inline: 0.5rem;}
-  .navbar__items--right > .navbar-page-link {margin-inline-start: 0.72rem; padding-inline: 0.72rem;}
-  .navbar__items--right > .navbar-page-link::before {inset-inline-start: -0.64rem;}
-  .navbar__items--right > .guide-menu[data-locale-menu] {margin-inline-start: 0.15rem; padding-inline: 0.05rem;}
-  .navbar__items--right > div:has([data-appearance])::before {margin-inline: 0.25rem 0.35rem;}
-  .navbar__items--right > div:has([data-appearance])::after {margin-inline: 0.15rem 0.15rem;}
+  .navbar__items--right > .navbar-page-link {margin-inline-start: 0.9rem; padding-inline: 0.75rem;}
+  .navbar__items--right > .guide-menu[data-locale-menu] {margin-inline-start: 0.25rem; padding-inline: 0.05rem;}
+  .navbar__items--right > div:has([data-appearance])::before {margin-inline: 0.25rem 0.3rem;}
+  .navbar__items--right > div:has([data-appearance])::after {margin-inline: 0.3rem 0.2rem;}
 }
 @media (min-width: 997px) and (max-width: 1050px) {
   .navbar:is(:lang(pt), :lang(es)) {--ifm-navbar-padding-horizontal: 1rem;}
@@ -387,7 +404,7 @@ html.docs-doc-page {scrollbar-gutter: stable;}
   .navbar-sidebar .header-github-link {justify-content: flex-start;}
   .navbar-sidebar .header-github-link::before {display: none;}
   .navbar-sidebar .header-github-link::after {content: 'GitHub';}
-  .theme-doc-markdown :is(p, li, td, dd) a, .footer a {
+  .theme-doc-markdown :is(p, li, td, dd) a, .footer a, .footer__preferences {
     display: inline-block;
     max-width: 100%;
     line-height: 1.7;
@@ -425,7 +442,7 @@ html[data-quiet], html[data-quiet] *, html[data-quiet] *::before, html[data-quie
   scroll-behavior: auto !important;
 }
 @media (scripting: none) {
-  .navbar button, .theme-doc-toc-mobile, article .theme-doc-markdown button, article button, .navbar__toggle {display: none;}
+  .navbar button, .theme-doc-toc-mobile, article .theme-doc-markdown button, article button, .navbar__toggle, .footer__preferences, .footer__sep {display: none;}
   .navbar__items--right > div:has([data-appearance])::before {display: none;}
   .navbar__items--right .guide-menu:has([lang]) {display: flex;}
   .theme-doc-markdown details summary {font-weight: 600;}

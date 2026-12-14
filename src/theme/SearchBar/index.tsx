@@ -4,6 +4,7 @@ import {useHistory} from '@docusaurus/router';
 import {translate} from '@docusaurus/Translate';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {ArrowLeft, ChevronRight, Delete, FileText, Hash, Search} from 'lucide-react';
+import {openPreferences} from '../../components/Preferences';
 import type {SearchRecord} from '../../knowledge/public';
 import {saveSearch, savedSearch, type Locale} from '../../knowledge/records';
 import type {SearchHit, SiteSearch} from '../../knowledge/site-search';
@@ -157,10 +158,23 @@ export default function SearchBar() {
         </p> : searchTerm && !results.length && <p className={styles.empty} role="status">
           {tools ? translate({message: '没有找到「{searchTerm}」'}, {searchTerm}) : translate({message: '正在加载搜索索引…'})}
         </p>}
-        <div className={styles.hint} aria-hidden="true">
-          <span><kbd>↑</kbd> <kbd>↓</kbd> {translate({message: '切换'})}</span>
-          <span><kbd>↵</kbd> {translate({message: '打开'})}</span>
-          <span><kbd>Esc</kbd> {translate({message: '关闭'})}</span>
+        <div className={styles.footerBar}>
+          <div className={styles.hint} aria-hidden="true">
+            <span><kbd>↑</kbd> <kbd>↓</kbd> {translate({message: '切换'})}</span>
+            <span><kbd>↵</kbd> {translate({message: '打开'})}</span>
+            <span><kbd>Esc</kbd> {translate({message: '关闭'})}</span>
+          </div>
+          <button
+            type="button"
+            className={styles.preferencesBtn}
+            aria-haspopup="dialog"
+            onClick={() => {
+              const opener = returnTo.current?.isConnected ? returnTo.current : trigger.current;
+              dismiss();
+              openPreferences(opener);
+            }}>
+            {translate({message: '偏好与本地记录'})}
+          </button>
         </div>
       </div>
     </dialog>

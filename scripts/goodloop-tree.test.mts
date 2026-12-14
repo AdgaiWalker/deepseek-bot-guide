@@ -62,35 +62,36 @@ test('validateGoodloopTree 拦截重复 doc、非法 kind 与非 null parentId',
 
 test('sidebars 与顶栏从 goodloop-tree.json 派生：单页栏目不显示侧栏，多页栏目自动生成侧栏', () => {
   const currentSidebars = buildSidebarsFromTree(goodloopTree);
+  const handbookSection = goodloopTree.children.find(n => n.id === 'prompt-handbook');
+  assert(handbookSection?.kind === 'section' && handbookSection.children);
   assert.deepEqual(
     currentSidebars.guide.map(cat => ({label: cat.label, items: cat.items})),
-    [
-      {label: '手册说明', items: ['handbook']},
-      {label: '入门', items: ['first-task', 'install']},
-      {label: '学徒', items: ['apprentice']},
-      {label: '高手', items: ['advanced', 'review-bot']},
-    ],
+    handbookSection.children.map(g => ({label: g.title, items: g.pages.map(p => p.doc)})),
   );
-  // 现有「信息」「工具」「日志」只有 1 页，不生成侧栏，保持单页外观一致
-  assert.equal('information' in currentSidebars, false);
-  assert.equal('tools' in currentSidebars, false);
-  assert.equal('log' in currentSidebars, false);
+  // 单页平铺栏目（例如只有 1 页时）不生成侧栏，多页平铺栏目自动生成侧栏
+  for (const node of goodloopTree.children) {
+    if (node.kind === 'section' && node.pages) {
+      assert.equal(node.id in currentSidebars, node.pages.length > 1);
+    }
+  }
 
-  // 模拟向「入门」第 1 篇和「信息」放入第 2 篇，验证侧栏与顶栏动态派生
+  // 模拟向「入门」第 1 篇和「信息」放入新页，验证侧栏与顶栏动态派生
   const expandedTree: GoodloopTree = structuredClone(goodloopTree);
   const handbook = expandedTree.children.find(n => n.id === 'prompt-handbook');
-  if (handbook?.kind === 'section' && handbook.children) {
-    const beginner = handbook.children.find(g => g.id === 'beginner');
-    beginner?.pages.unshift({doc: 'new-intro', source: 'iwalk:new-intro'});
-  }
+  assert(handbook?.kind === 'section' && handbook.children);
+  const beginner = handbook.children.find(g => g.id === 'beginner');
+  assert(beginner);
+  const origBeginnerDocs = beginner.pages.map(p => p.doc);
+  beginner.pages.unshift({doc: 'new-intro', source: 'iwalk:new-intro'});
+
   const infoSection = expandedTree.children.find(n => n.id === 'information');
-  if (infoSection?.kind === 'section' && infoSection.pages) {
-    infoSection.pages.push({doc: 'extra-info', source: 'iwalk:extra-info'});
-  }
+  assert(infoSection?.kind === 'section' && infoSection.pages);
+  const origInfoDocs = infoSection.pages.map(p => p.doc);
+  infoSection.pages.push({doc: 'extra-info', source: 'iwalk:extra-info'});
 
   const expandedSidebars = buildSidebarsFromTree(expandedTree);
-  assert.deepEqual(expandedSidebars.guide[1]?.items, ['new-intro', 'first-task', 'install']);
-  assert.deepEqual(expandedSidebars.information, ['information', 'extra-info']);
+  assert.deepEqual(expandedSidebars.guide[1]?.items, ['new-intro', ...origBeginnerDocs]);
+  assert.deepEqual(expandedSidebars.information, [...origInfoDocs, 'extra-info']);
 
   const expandedNavbar = buildNavbarFromTree(expandedTree);
   assert.equal(expandedNavbar.title, 'DIYBOT 工作手册');

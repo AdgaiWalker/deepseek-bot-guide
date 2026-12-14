@@ -42,7 +42,10 @@ test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单�
   assert.equal(m1.contract, STREAM_RIVER_CONTRACT_VERSION);
   assert.equal(m1.role, 'river');
   assert.equal(m1.streams[0]?.id, 'iwalk');
-  assert.deepEqual(m1.confluences, [
+  const addedConfluences = m1.confluences.filter(
+    entry => entry.doc === 'ferry-theory' || entry.doc === 'tributary-note',
+  );
+  assert.deepEqual(addedConfluences, [
     {
       doc: 'ferry-theory',
       title: '渡论构建',

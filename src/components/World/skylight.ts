@@ -11,8 +11,8 @@ type LightFrame = {
 // Camera height is ten world units. Keep the whole target (including its 22 px minimum
 // radius) below the slogan and above the ridge.
 function sunsetLevel(aspect: number, height: number) {
-  if (aspect <= 1) return 0.39;
-  const low = Math.min(0.25, 0.8 - 220 / height);
+  const low = Math.min(aspect <= 1 ? 0.39 : 0.25, 0.8 - 220 / height);
+  if (aspect <= 1) return low;
   const wide = height <= 540 ? 1.76 : 1.5;
   return lerp(low, 0.71, smoothstep(aspect, wide, wide + 0.16));
 }

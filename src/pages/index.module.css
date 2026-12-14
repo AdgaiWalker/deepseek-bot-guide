@@ -68,7 +68,7 @@
   paint-order: stroke fill;
 }
 .slogan {
-  top: 38.6%;
+  top: min(38.6%, 29.5% + 6.3vw);
   width: max-content;
   max-width: 72%;
   text-wrap: balance;
@@ -263,12 +263,13 @@
 .resume strong {overflow: hidden; text-overflow: ellipsis;}
 .resume:hover strong {text-decoration: underline; text-underline-offset: 4px;}
 
-.world:is(:lang(en), :lang(es), :lang(pt)) .slogan {letter-spacing: 0.015em; font-size: min(3.1cqh, 4.2vw);}
+.world:is(:lang(en), :lang(es), :lang(pt)) .slogan {letter-spacing: 0.015em; font-size: min(3.1cqh, 2.6vw);}
 .world:is(:lang(en), :lang(es), :lang(pt)) .sign span {font-size: 0.81em; letter-spacing: normal;}
 
 @container (max-aspect-ratio: 1/1) {
   .title {top: 25%;}
-  .slogan {top: calc(29.5% + 6.3vw); font-size: min(4.68vw, 3.28cqh); letter-spacing: 0.055em;}
+  .slogan {font-size: min(4.68vw, 3.28cqh); letter-spacing: 0.055em;}
+  .world:is(:lang(en), :lang(es), :lang(pt)) .slogan {font-size: min(3.1cqh, 4.2vw);}
   .sign {
     --face: translate(34vw, 61cqh);
     width: min(31vw, 24cqh);
@@ -301,7 +302,7 @@
 @container (max-height: 540px) and (min-aspect-ratio: 1/1) {
   .controls {inset-inline: 2vw;}
   .sign {width: min(24vw, 31cqh); font-size: min(3vw, 4.9cqh);}
-  .slogan {font-size: 3.65cqh;}
+  .slogan {font-size: min(3.65cqh, 3.4vw);}
   .world .resume {bottom: 2cqh; left: 63%; max-width: 24vw; font-size: 0.8rem;}
   .resume strong {display: none;}
   .dialogue {left: calc(var(--bot-x) + 4vw); font-size: clamp(11px, 2.9cqh, 14px); bottom: 48%;}

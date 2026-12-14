@@ -112,9 +112,9 @@ await prove('版本逐段比较等价于无溢出的整数三元组排序',
     const t = clamp(val.sub(lo).div(span), Real.val(0), Real.val(1));
     return t.mul(t).mul(Real.val(3).sub(t.mul(2)));
   };
-  const low = min(Real.val('0.25'), Real.val('0.8').sub(Real.val(220).div(vh)));
+  const low = min(If(small, Real.val('0.39'), Real.val('0.25')), Real.val('0.8').sub(Real.val(220).div(vh)));
   const wide = If(vh.le(540), Real.val('1.76'), Real.val('1.5'));
-  const sunsetY = If(small, Real.val('0.39'), lerp(low, Real.val('0.71'), smoothstepR(va, wide, '0.16')));
+  const sunsetY = If(small, low, lerp(low, Real.val('0.71'), smoothstepR(va, wide, '0.16')));
   const settingX = lerp(Real.val('0.212'), Real.val('0.252'), smoothstepR(va, Real.val('1.28'), '0.22'));
   const orbX_dusk = Real.val('0.5').sub(settingX).mul(vw);
   const orbY_dusk = Real.val('0.5').sub(sunsetY.div(10)).mul(vh);
@@ -154,7 +154,7 @@ await prove('版本逐段比较等价于无溢出的整数三元组排序',
     [vw.ge(320), vw.le(3440), vh.ge(256), vh.le(1440)],
     And(
       millMissesOrbCenter, orbMissesMillCenter,
-      orbX_dusk.sub(orbR_dusk).ge(0), orbY_dusk.sub(orbR_dusk).ge(0), orbY_dusk.add(orbR_dusk).le(vh),
+      orbX_dusk.sub(orbR_dusk).ge(0), orbY_dusk.sub(orbR_dusk).ge(If(va.le(wide), vh.mul('0.42'), Real.val(0))), orbY_dusk.add(orbR_dusk).le(vh),
       orbX_other.sub(orbR_dawn).ge(0), orbY_other.sub(orbR_dawn).ge(0),
       millX.sub(millR).ge(0),
       botX.gt(signX), restingX.gt(signX),

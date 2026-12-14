@@ -156,6 +156,13 @@ test('G6/天光与流星雨在任意时间与视口下不溢出实例缓冲且�
   skylight.update({time: 0, aspect: 880 / 540, height: 540, night: 0, sunset: 1, dawn: 0, midnight: 0, showerAge: -1, reduced: true});
   const orbYAt540 = parseFloat(style.get('--orb-y')!);
   assert(orbYAt540 >= 47, `h=540 落日过早抬升: --orb-y=${orbYAt540}%`);
+  // Regression for compact viewports (both portrait and near-square landscape): dusk orb top >= 42% of world height
+  for (const [w, h] of [[320, 256], [320, 311], [320, 321], [320, 336], [730, 704]]) {
+    skylight.update({time: 0, aspect: w / h, height: h, night: 0, sunset: 1, dawn: 0, midnight: 0, showerAge: -1, reduced: true});
+    const orbY = parseFloat(style.get('--orb-y')!) / 100 * h;
+    const orbR = Math.max(22, parseFloat(style.get('--orb-size')!) / 100 * h / 2);
+    assert(orbY - orbR >= 0.42 * h - 0.15, `${w}×${h} 落日上沿过高: top=${(orbY - orbR).toFixed(2)} < ${(0.42 * h).toFixed(2)}`);
+  }
   fc.assert(fc.property(
     fc.integer({min: 320, max: 3440}), fc.integer({min: 256, max: 1440}),
     fc.double({min: 0, max: 1000, noNaN: true}),

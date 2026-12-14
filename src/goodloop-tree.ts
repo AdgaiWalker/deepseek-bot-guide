@@ -36,7 +36,7 @@ export function buildNavbarFromTree(tree: GoodloopTree) {
   for (const node of tree.children) {
     const label = node.title;
     if (node.kind === 'home') title = label;
-    else if (node.kind === 'page') items.push({...right, label, to: node.route});
+    else if (node.kind === 'page') items.push({...right, label, to: node.route, className: 'navbar-page-link'});
     else if (node.kind === 'section') {
       items.push(node.children
         ? {...right, label, items: node.children.map(g => ({label: g.title, to: first(g.pages), className: 'handbook-entry'}))}

@@ -18,7 +18,13 @@
           "title": "手册说明",
           "kind": "group",
           "pages": [
-            { "doc": "handbook" }
+            {
+              "doc": "handbook"
+            },
+            {
+              "doc": "draft-2026-12-14",
+              "source": "iwalk:draft-2026-12-14"
+            }
           ]
         },
         {
@@ -26,8 +32,12 @@
           "title": "入门",
           "kind": "group",
           "pages": [
-            { "doc": "first-task" },
-            { "doc": "install" }
+            {
+              "doc": "first-task"
+            },
+            {
+              "doc": "install"
+            }
           ]
         },
         {
@@ -35,7 +45,9 @@
           "title": "学徒",
           "kind": "group",
           "pages": [
-            { "doc": "apprentice" }
+            {
+              "doc": "apprentice"
+            }
           ]
         },
         {
@@ -43,8 +55,12 @@
           "title": "高手",
           "kind": "group",
           "pages": [
-            { "doc": "advanced" },
-            { "doc": "review-bot" }
+            {
+              "doc": "advanced"
+            },
+            {
+              "doc": "review-bot"
+            }
           ]
         }
       ]
@@ -54,7 +70,9 @@
       "title": "信息",
       "kind": "section",
       "pages": [
-        { "doc": "information" }
+        {
+          "doc": "information"
+        }
       ]
     },
     {
@@ -62,7 +80,9 @@
       "title": "工具",
       "kind": "section",
       "pages": [
-        { "doc": "tools" }
+        {
+          "doc": "tools"
+        }
       ]
     },
     {
@@ -70,7 +90,9 @@
       "title": "日志",
       "kind": "section",
       "pages": [
-        { "doc": "log" }
+        {
+          "doc": "log"
+        }
       ]
     },
     {

@@ -1,0 +1,63 @@
+---
+title: "三つの資料を比べて判断する"
+hide_title: true
+---
+
+import CopyPage from '@site/src/components/CopyPage';
+import CopyPrompt from '@site/src/components/CopyPrompt';
+import ReviewChecklist from '@site/src/components/ReviewChecklist';
+
+<CopyPage>
+
+# 三つの資料を比べて判断する
+
+</CopyPage>
+
+## Joplin と Obsidian、どちらを試す？ {/* #define */}
+
+今のフォルダーとサブフォルダーで Markdown ノートを編集し、**元の場所に保存**したい。プラグインの追加やファイルごとの連携は避けたい。
+
+## Bot に依頼する {/* #assign */}
+
+依頼文を Bot に貼り付けて送信します。[インストールと接続](./install.mdx)
+
+<CopyPrompt name="first-assignment" label="依頼文の全文" />
+
+## 判断の根拠を原文で確認 {/* #review */}
+
+比較表が届いたら、選択を左右する主張を次の資料で確かめます。公開フォーラムの相談をもとにした練習です。 [元の投稿](https://discourse.joplinapp.org/t/question-how-do-i-work-on-local-files-load-save/39547)
+
+| 資料 | 原文で確認すること |
+| --- | --- |
+| A · [Joplin のインポート手順](https://joplinapp.org/help/apps/import_export/#importing-from-markdown-files) | フォルダーがノートブック、サブノートブック、ノートに変わる仕組み。 |
+| B · [External File Sync の説明](https://joplinapp.org/plugins/plugin/cx.mccormick.syncnotes/) | Features と Usage にある、元ファイルへの書き戻し条件。 |
+| C · [Obsidian の保存方法](https://obsidian.md/help/data-storage) | ローカルの Markdown ファイルとフォルダーを説明する冒頭の二段落 |
+
+Bot が「Joplin はフォルダーを読み込めて書き戻しもできるので条件を満たす」と答えたとします。B の Usage で前提を調べ、次のように聞きましょう。
+
+> A と B が扱う対象と適用条件を分けてください。プラグインや個別の連携なしに元のパスへ保存できることを示すのはどの資料ですか。原文の該当箇所を挙げ、推奨がどう変わるか説明してください。
+
+<details>
+<summary>回答例を見る</summary>
+
+| 判断 | 根拠 |
+| --- | --- |
+| Joplin はフォルダーを取り込み、アプリ内のノートブック、サブノートブック、ノートに変換します。 | A · Importing from Markdown files |
+| 書き戻すにはプラグインを使い、ノートとディスク上のファイルを個別に結び付けます。 | B · Features / Usage |
+| Obsidian のノートはローカルフォルダーとサブフォルダー内の Markdown ファイルです。 | C · ローカルの Markdown ファイルとフォルダーを説明する冒頭の二段落 |
+
+まず Obsidian を試します。ノートのコピーを二つ作り、一つはサブフォルダーに置きます。フォルダーを開き一行編集したら、通常のエディターで元のパスに変更が保存されたか確かめます。
+
+</details>
+
+## ツール {/* #tools */}
+
+チェックリストを使い、選択に最も影響しそうな証拠の不足から補います。
+
+<ReviewChecklist />
+
+## 自分の疑問で試す {/* #transfer */}
+
+判断したいことを一文で書き、選択を左右する条件を一つか二つ選びます。資料を入れて、同じリストで結果を確認しましょう。
+
+<CopyPrompt name="compare-sources" label="依頼テンプレート" />

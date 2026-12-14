@@ -1,0 +1,31 @@
+---
+title: "Repasse e revisão entre dois bots"
+hide_title: true
+---
+
+import CopyPage from '@site/src/components/CopyPage';
+import CopyPrompt from '@site/src/components/CopyPrompt';
+
+<CopyPage>
+
+# Repasse e revisão entre dois bots
+
+</CopyPage>
+
+Escolha uma tarefa recorrente que já funciona bem manualmente. Peça uma entrega verificável a cada bot.
+
+## Separe execução e revisão {/* #split-review */}
+
+> Divida a tarefa abaixo em execução e revisão. O executor entrega o resultado e as fontes originais. O revisor verifica as afirmações decisivas com base nos critérios e aponta evidências ausentes. Antes de começar, peça minha confirmação dos papéis, das permissões de leitura e escrita e do conteúdo do repasse. Aguarde minha decisão em caso de conflito entre fontes ou ação externa.
+
+Escolha um erro conhecido da primeira aula e peça ao revisor que identifique a divergência entre a fonte e o requisito. [Confira as afirmações nas fontes](./first-task.mdx#review)
+
+## Repasse da execução à revisão {/* #review-handoff */}
+
+Confira os papéis e as condições de execução antes de enviar o prompt ao revisor. [Configurar o bot revisor](./review-bot.mdx)
+
+<CopyPrompt name="review-handoff" label="Prompt de repasse" />
+
+## Qual bot conferir após alterar o perfil da equipe? {/* #team-preset-case */}
+
+Diferencie bots existentes, novos com perfil herdado e novos com escolha explícita. Compare os valores salvos. A configuração do revisor leva à versão, às evidências e às duas leituras. [Perfil de equipe na v0.4.7](./log.mdx#team-agent-preset) · [Comparar perfis de agente](./tools.md#verify-agent-preset) · [Configurar o bot revisor](./review-bot.mdx)

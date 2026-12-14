@@ -1,0 +1,63 @@
+---
+title: "세 자료를 비교해 결정하기"
+hide_title: true
+---
+
+import CopyPage from '@site/src/components/CopyPage';
+import CopyPrompt from '@site/src/components/CopyPrompt';
+import ReviewChecklist from '@site/src/components/ReviewChecklist';
+
+<CopyPage>
+
+# 세 자료를 비교해 결정하기
+
+</CopyPage>
+
+## Joplin과 Obsidian 중 무엇을 먼저 써 볼까요? {/* #define */}
+
+현재 폴더와 하위 폴더의 Markdown 노트를 편집하고 **원래 경로에 저장**하려고 합니다. 플러그인을 설치하거나 파일을 하나씩 연결하고 싶지 않습니다.
+
+## Bot에게 맡기기 {/* #assign */}
+
+지시문을 Bot에 붙여넣고 보내세요. [설치와 연결](./install.mdx)
+
+<CopyPrompt name="first-assignment" label="전체 지시문" />
+
+## 원문에서 판단 확인하기 {/* #review */}
+
+비교표를 받으면 선택을 바꿀 만한 주장을 다음 세 자료에서 확인하세요. 공개 질문을 바탕으로 만든 연습입니다. [포럼 원문](https://discourse.joplinapp.org/t/question-how-do-i-work-on-local-files-load-save/39547)
+
+| 자료 | 확인할 내용 |
+| --- | --- |
+| A · [Joplin 가져오기 안내](https://joplinapp.org/help/apps/import_export/#importing-from-markdown-files) | 폴더를 가져온 후 노트북, 하위 노트북, 노트로 구성되는 방식. |
+| B · [External File Sync 안내](https://joplinapp.org/plugins/plugin/cx.mccormick.syncnotes/) | Features와 Usage에서 원본 파일에 다시 쓰는 조건을 확인합니다. |
+| C · [Obsidian 저장 방식](https://obsidian.md/help/data-storage) | 로컬 Markdown 파일과 폴더를 설명하는 첫 두 문단 |
+
+Bot이 “Joplin은 폴더를 가져오고 변경 사항을 원본에 저장할 수 있어 조건을 충족합니다”라고 답했다고 합시다. B의 Usage에서 전제 조건을 확인하고 다음과 같이 질문하세요.
+
+> A와 B가 각각 다루는 대상과 적용 조건을 구분해 주세요. 추가 플러그인이나 개별 연결 없이 원래 경로에 저장할 수 있다고 입증하는 자료는 무엇인가요? 원문 위치와 함께 추천이 어떻게 달라지는지 설명하세요.
+
+<details>
+<summary>답변 예시</summary>
+
+| 판단 | 근거 |
+| --- | --- |
+| Joplin은 기존 폴더를 앱 안의 노트북, 하위 노트북, 노트로 가져옵니다. | A · Importing from Markdown files |
+| 다시 쓰려면 플러그인을 설치하고 개별 노트와 디스크 파일을 연결해야 합니다. | B · Features / Usage |
+| Obsidian 노트는 로컬 폴더와 하위 폴더에 있는 Markdown 파일입니다. | C · 로컬 Markdown 파일과 폴더를 설명하는 첫 두 문단 |
+
+Obsidian부터 시험해 보세요. 노트 복사본 두 개 중 하나를 하위 폴더에 넣습니다. 폴더를 열고 한 줄을 고친 후 일반 편집기로 같은 경로에 저장됐는지 확인하세요.
+
+</details>
+
+## 도구 {/* #tools */}
+
+체크리스트로 검토하고 선택에 가장 큰 영향을 줄 근거부터 보완하세요.
+
+<ReviewChecklist />
+
+## 내 문제에 적용하기 {/* #transfer */}
+
+결정할 내용을 한 문장으로 쓰고 선택을 바꿀 조건을 한두 개 정하세요. 자료를 채우고 같은 목록으로 결과를 검토하세요.
+
+<CopyPrompt name="compare-sources" label="빈 작업 템플릿" />

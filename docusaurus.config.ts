@@ -1,14 +1,20 @@
+import {docBase, firstLesson} from './src/handbook-navigation.ts';
+import scenePreload from './plugins/scene-preload.ts';
+import {languages, localeConfigs} from './src/domain/languages.ts';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import reading from './plugins/reading.ts';
 import {buildNavbarFromTree, goodloopTree} from './src/goodloop-tree.ts';
 
 const baseUrl = '/';
 const navbar = buildNavbarFromTree(goodloopTree);
+firstLesson();
 const logo = 'img/goodloop.svg';
 
+const locale = process.env.DOCUSAURUS_CURRENT_LOCALE;
 const config: Config = {
-  title: navbar.title,
-  tagline: '把繁琐的工作交给 Bot，把精力留给探索。',
+  title: locale && locale !== 'zh-Hans' ? 'Goodloop' : navbar.title,
+  tagline: '繁琐交给 AI，想象留给你',
   url: 'https://goodloop.si',
   baseUrl,
   favicon: logo,
@@ -17,18 +23,18 @@ const config: Config = {
   markdown: {
     format: 'detect',
   },
-  plugins: ['./plugins/knowledge/index.ts'],
+  plugins: ['./plugins/knowledge/index.ts', reading, scenePreload],
   i18n: {
     defaultLocale: 'zh-Hans',
-    locales: ['zh-Hans'],
-    localeConfigs: {'zh-Hans': {htmlLang: 'zh-CN'}},
+    locales: languages,
+    localeConfigs,
   },
   presets: [
     [
       'classic',
       {
         docs: {
-          routeBasePath: 'start',
+          routeBasePath: docBase,
           sidebarPath: './sidebars.ts',
           sidebarCollapsed: false,
         },
@@ -38,10 +44,11 @@ const config: Config = {
     ],
   ],
   themeConfig: {
+    colorMode: {respectPrefersColorScheme: true},
     navbar: {
       title: navbar.title,
       logo: {src: logo, alt: ''},
-      items: navbar.items,
+      items: [...navbar.items, {type: 'localeDropdown', position: 'right'}],
     },
     footer: {
       copyright: `<a href="${baseUrl}llms.txt">给 AI 的站点索引</a>`,

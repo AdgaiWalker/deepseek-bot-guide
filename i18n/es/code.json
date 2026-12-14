@@ -1,0 +1,599 @@
+{
+  "繁琐交给 AI，想象留给你": {
+    "message": "La rutina para la IA, la imaginación para ti"
+  },
+  "晴空原野": {
+    "message": "Pradera soleada"
+  },
+  "落日海岸": {
+    "message": "Costa al atardecer"
+  },
+  "星夜漫游": {
+    "message": "Noche estrellada"
+  },
+  "环境音不可用": {
+    "message": "Sonido ambiental no disponible"
+  },
+  "关闭环境音": {
+    "message": "Silenciar el ambiente"
+  },
+  "开启环境音": {
+    "message": "Activar sonido ambiental"
+  },
+  "在这儿种颗星星？": {
+    "message": "¿Plantamos una estrella?"
+  },
+  "回到白天": {
+    "message": "Volver al día"
+  },
+  "点亮灯塔": {
+    "message": "Encender el faro"
+  },
+  "探索": {
+    "message": "Explorar"
+  },
+  "和机器人打招呼": {
+    "message": "Saludar a Loop"
+  },
+  "在草地上种一颗星星": {
+    "message": "Plantar una estrella en la hierba"
+  },
+  "退出全屏": {
+    "message": "Salir de pantalla completa"
+  },
+  "全屏": {
+    "message": "Pantalla completa"
+  },
+  "你好呀，我叫 Loop！": {
+    "message": "¡Hola, soy Loop!"
+  },
+  "试试点一下草地。": {
+    "message": "Toca la hierba."
+  },
+  "我背了一整包星星！": {
+    "message": "¡Traigo una mochila de estrellas!"
+  },
+  "再种两颗，试试看？": {
+    "message": "¿Dos más?"
+  },
+  "还差一颗，记得抬头！": {
+    "message": "¡Una más y mira arriba!"
+  },
+  "抬头看！": {
+    "message": "¡Mira arriba!"
+  },
+  "送你一场流星雨！": {
+    "message": "¡Estrellas fugaces para ti!"
+  },
+  "Loop，Loop！": {
+    "message": "¡Loop, Loop!"
+  },
+  "搜索": {
+    "message": "Buscar"
+  },
+  "搜索全站内容": {
+    "message": "Buscar en el sitio"
+  },
+  "关闭搜索": {
+    "message": "Cerrar búsqueda"
+  },
+  "显示正文摘要": {
+    "message": "Mostrar fragmentos"
+  },
+  "清空搜索": {
+    "message": "Borrar búsqueda"
+  },
+  "搜索结果": {
+    "message": "Resultados de búsqueda"
+  },
+  "搜索索引加载失败。": {
+    "message": "No se pudo cargar el índice."
+  },
+  "重试": {
+    "message": "Reintentar"
+  },
+  "没有找到「{searchTerm}」": {
+    "message": "Sin resultados para «{searchTerm}»"
+  },
+  "正在加载搜索索引…": {
+    "message": "Cargando el índice…"
+  },
+  "切换": {
+    "message": "Mover"
+  },
+  "打开": {
+    "message": "Abrir"
+  },
+  "关闭": {
+    "message": "Cerrar"
+  },
+  "Copied": {
+    "message": "Copiado"
+  },
+  "Copy failed": {
+    "message": "Error al copiar"
+  },
+  "Copy page": {
+    "message": "Copiar página"
+  },
+  "已复制。到 DS Bot 对话框粘贴即可。": {
+    "message": "Copiado. Pégalo en el chat de DS Bot."
+  },
+  "已选中原文。请用系统复制快捷键复制。": {
+    "message": "Texto seleccionado. Usa el atajo para copiar."
+  },
+  "复制未成功。可在「查看原文」里手动复制。": {
+    "message": "Abre el original y cópialo a mano."
+  },
+  "复制{label}": {
+    "message": "Copiar {label}"
+  },
+  "查看原文（{label}）": {
+    "message": "Ver original ({label})"
+  },
+  "查看原文": {
+    "message": "Ver original"
+  },
+  "{label}原文": {
+    "message": "Original de {label}"
+  },
+  "打开 Markdown 原文": {
+    "message": "Abrir original en Markdown"
+  },
+  "下载验收清单": {
+    "message": "Descargar lista de control"
+  },
+  "团队默认 Agent 预设": {
+    "message": "Perfil de agente del equipo"
+  },
+  "适用范围": {
+    "message": "Se aplica a"
+  },
+  "交接 Prompt 原文": {
+    "message": "Prompt de traspaso original"
+  },
+  "按创建方式核对": {
+    "message": "Comprobar según el modo de creación"
+  },
+  "证据及覆盖范围": {
+    "message": "Fuentes y alcance"
+  },
+  "案例 Markdown": {
+    "message": "Caso en Markdown"
+  },
+  "相关配置与验证": {
+    "message": "Ajustes y comprobaciones"
+  },
+  "相关更新与证据": {
+    "message": "Cambios y fuentes"
+  },
+  "交接 Prompt": {
+    "message": "Prompt de traspaso"
+  },
+  "首课完整派单": {
+    "message": "Encargo inicial"
+  },
+  "空白派单模板": {
+    "message": "Plantilla de encargo"
+  },
+  "文章原文": {
+    "message": "Artículos originales"
+  },
+  "决定": {
+    "message": "Decisión"
+  },
+  "硬条件": {
+    "message": "Requisitos"
+  },
+  "案例出处": {
+    "message": "Origen del caso"
+  },
+  "资料": {
+    "message": "Fuente"
+  },
+  "预期材料为 A、B、C。": {
+    "message": "Se esperan tres fuentes, A, B y C."
+  },
+  "【填写要做的决定】": {
+    "message": "[Qué necesitas decidir]"
+  },
+  "【填写会改变选择的条件】": {
+    "message": "[Condiciones que cambiarían tu elección]"
+  },
+  "【粘贴资料链接或摘记，并给每份资料编号】": {
+    "message": "[Pega enlaces o notas y numera las fuentes]"
+  },
+  "普通 DSH 模型": {
+    "message": "Modelos DSH estándar"
+  },
+  "v0.4.7 团队默认 Agent 预设": {
+    "message": "Perfil de equipo en v0.4.7"
+  },
+  "预设配置与适用条件": {
+    "message": "Ajustes del perfil y alcance"
+  },
+  "复核 Bot 配方": {
+    "message": "Configurar el bot revisor"
+  },
+  "执行和复核的交接 Prompt": {
+    "message": "Traspaso de ejecución a revisión"
+  },
+  "Agent 预设对照检查": {
+    "message": "Comparar perfiles de agente"
+  },
+  "发布说明": {
+    "message": "Notas de versión"
+  },
+  "DS Bot v0.4.7 发布说明": {
+    "message": "Notas de DS Bot v0.4.7"
+  },
+  "说明团队默认预设的发布范围。": {
+    "message": "Describe el alcance del perfil por defecto del equipo."
+  },
+  "上游测试": {
+    "message": "Prueba del proyecto"
+  },
+  "已有 Bot、继承及显式选择对照": {
+    "message": "Perfiles existentes, heredados y explícitos"
+  },
+  "固定提交下的已有 Bot、新建继承、显式选择及未配置团队默认。": {
+    "message": "La revisión fijada cubre bots existentes, herencia, selección explícita y equipos sin perfil."
+  },
+  "客户端源码": {
+    "message": "Código del cliente"
+  },
+  "创建请求如何表示显式选择": {
+    "message": "Selección explícita en la solicitud de creación"
+  },
+  "省略字段与显式选择 DS Bot 默认（null）的区别。": {
+    "message": "Distingue omitir el campo de elegir el valor de DS Bot (null)."
+  },
+  "预设不可用时的回落检查": {
+    "message": "Alternativa si el perfil no está disponible"
+  },
+  "新建时遇到不可用的团队预设。": {
+    "message": "Perfil de equipo no disponible al crear un bot."
+  },
+  "宿主源码": {
+    "message": "Código del servidor"
+  },
+  "新建 Bot 的预设选择条件": {
+    "message": "Perfil para un bot nuevo"
+  },
+  "只有确认省略预设字段才能进入团队默认分支。": {
+    "message": "Solo se usa la rama del equipo si se confirma que falta el campo."
+  },
+  "本地 CLI 的创建路径": {
+    "message": "Creación con CLI local"
+  },
+  "本地 CLI 需要按其路径单独核对。": {
+    "message": "Comprueba la ruta de la CLI por separado."
+  },
+  "配置读回": {
+    "message": "Lectura de configuración"
+  },
+  "上游测试环境配置读回": {
+    "message": "Lectura en pruebas del proyecto"
+  },
+  "仅覆盖隔离 harness 的已有、继承、显式具名和显式产品默认四例。": {
+    "message": "Solo cuatro casos aislados de prueba: existente, heredado, con nombre y valor del producto explícito."
+  },
+  "桌面配置读回": {
+    "message": "Lectura en escritorio"
+  },
+  "v0.4.7 macOS 桌面配置读回": {
+    "message": "Lectura en macOS v0.4.7"
+  },
+  "隔离桌面团队的已有、继承、显式具名和显式产品默认四例。证据范围为配置保存与读回，实际模型对话待验证。": {
+    "message": "Los mismos cuatro casos en un equipo aislado. Solo se verificó guardar y leer ajustes. Falta probar una conversación real."
+  },
+  "已有 Bot": {
+    "message": "Bot existente"
+  },
+  "个体预设保持原选择。对照修改团队设置前后的 Bot 预设。": {
+    "message": "Conserva su perfil. Compara los ajustes antes y después del cambio de equipo."
+  },
+  "新建时未指定预设，且团队默认可用": {
+    "message": "Sin selección y con perfil de equipo disponible"
+  },
+  "继承创建当时的团队预设。读回新 Bot 的预设并与团队设置对照。": {
+    "message": "Hereda el perfil del equipo al crearse. Lee el ajuste guardado y compáralo con el del equipo."
+  },
+  "新建时显式指定有效具名预设": {
+    "message": "Perfil válido seleccionado por nombre"
+  },
+  "采用指定的预设。读回配置并与创建时选择的名称对照。": {
+    "message": "Compara el nombre guardado con el elegido al crearlo."
+  },
+  "新建时显式选择 DS Bot 默认": {
+    "message": "Valor de DS Bot elegido explícitamente"
+  },
+  "走 DS Bot 默认路径。核对选择项和读回的预设。": {
+    "message": "Se usa el valor del producto. Compáralo con el perfil guardado."
+  },
+  "新建时未指定，保存的团队预设不可用": {
+    "message": "Sin selección y con perfil de equipo no disponible"
+  },
+  "核对创建警告及实际回落的预设，并检查原团队选择是否保留。": {
+    "message": "Revisa el aviso, el perfil alternativo y si el equipo conserva su selección original."
+  },
+  "新建时未指定，团队默认未设置": {
+    "message": "Sin selección ni perfil de equipo"
+  },
+  "走 DS Bot 默认路径。确认团队设置为空，再读回新 Bot 的预设。": {
+    "message": "Se usa el valor del producto. Comprueba que el equipo no tenga perfil y lee el del nuevo bot."
+  },
+  "创建时是否显式选择尚未查明": {
+    "message": "Se desconoce la selección inicial"
+  },
+  "待核对。先查创建时的选择。": {
+    "message": "Averigua qué se seleccionó al crear el bot."
+  },
+  "创建时的团队默认是否可用尚未查明": {
+    "message": "Se desconoce si el perfil estaba disponible"
+  },
+  "待核对。先查创建时的团队设置和预设状态。": {
+    "message": "Revisa los ajustes y la disponibilidad del perfil al crear el bot."
+  },
+  "版本未知或不在 v0.4.7 范围内": {
+    "message": "Versión desconocida o distinta de v0.4.7"
+  },
+  "待核对。先找实际版本的发布说明与实现。": {
+    "message": "Consulta las notas y el código de la versión instalada."
+  },
+  "引擎未知或使用本地 CLI": {
+    "message": "Motor desconocido o CLI local"
+  },
+  "待核对。先查所用引擎的预设路径。": {
+    "message": "Revisa cómo el motor utilizado elige el perfil."
+  },
+  "时段": {
+    "message": "Momento del día"
+  },
+  "阅读外观": {
+    "message": "Tema de lectura"
+  },
+  "偏好与本地记录": {
+    "message": "Preferencias y datos locales"
+  },
+  "复制空白模板": {
+    "message": "Copiar plantilla en blanco"
+  },
+  "已复制，填好三处再发送": {
+    "message": "Copiado. Completa los 3 campos antes de enviar."
+  },
+  "原文已选中，请用系统复制。": {
+    "message": "Texto seleccionado. Usa la opción Copiar de tu dispositivo."
+  },
+  "未能确认复制，请手动复制或重试。": {
+    "message": "No se pudo confirmar la copia. Copia a mano o inténtalo de nuevo."
+  },
+  "正在复制…": {
+    "message": "Copiando…"
+  },
+  "重新复制": {
+    "message": "Volver a copiar"
+  },
+  "浏览手册": {
+    "message": "Ver el manual"
+  },
+  "核对进度": {
+    "message": "Progreso de revisión"
+  },
+  "重置": {
+    "message": "Restablecer"
+  },
+  "无法保存，勾选仅在本页有效。": {
+    "message": "No se pudo guardar. Las marcas solo se mantienen en esta página."
+  },
+  "跟随时间": {
+    "message": "Usar hora local"
+  },
+  "晨曦薄雾": {
+    "message": "Amanecer con niebla"
+  },
+  "深夜月光": {
+    "message": "Luna de medianoche"
+  },
+  "继续阅读": {
+    "message": "Seguir leyendo"
+  },
+  "三颗星星都开花了！": {
+    "message": "¡Florecieron tres estrellas!"
+  },
+  "阅读和清单": {
+    "message": "Lectura y lista"
+  },
+  "花园和回访": {
+    "message": "Jardín y visitas"
+  },
+  "搜索词": {
+    "message": "Búsquedas"
+  },
+  "关注的更新": {
+    "message": "Actualizaciones que sigues"
+  },
+  "外观和语言": {
+    "message": "Apariencia e idioma"
+  },
+  "全部记录": {
+    "message": "Todos los datos"
+  },
+  "浏览器未能保存更改。": {
+    "message": "El navegador no pudo guardar los cambios."
+  },
+  "文件无效或清单版本不同，原记录已保留。": {
+    "message": "Archivo o versión de lista no válidos. Se conservaron los datos."
+  },
+  "清除「{category}」？": {
+    "message": "¿Borrar «{category}»?"
+  },
+  "此浏览器中的这些记录会被删除，无法撤销。": {
+    "message": "Los datos se eliminarán de este navegador. No se puede deshacer."
+  },
+  "导入并覆盖同类记录？": {
+    "message": "¿Importar y sustituir los datos correspondientes?"
+  },
+  "导入会恢复对复核 Bot 更新的关注。": {
+    "message": "Se reanudará el seguimiento del bot de revisión."
+  },
+  "取消": {
+    "message": "Cancelar"
+  },
+  "确认清除": {
+    "message": "Confirmar borrado"
+  },
+  "确认导入": {
+    "message": "Confirmar importación"
+  },
+  "跟随系统": {
+    "message": "Sistema"
+  },
+  "浅色": {
+    "message": "Claro"
+  },
+  "深色": {
+    "message": "Oscuro"
+  },
+  "减少动态效果": {
+    "message": "Reducir movimiento"
+  },
+  "下次保留阅读和清单进度": {
+    "message": "Guardar el progreso de lectura y revisión entre visitas"
+  },
+  "在当前标签页记住搜索词": {
+    "message": "Recordar búsquedas en esta pestaña"
+  },
+  "记录只在当前浏览器中。无痕窗口关闭或清除站点数据后可能丢失。": {
+    "message": "Los datos se guardan en este navegador. Si cierras una ventana privada o borras los datos del sitio, puedes perderlos."
+  },
+  "查看本地记录": {
+    "message": "Ver datos locales"
+  },
+  "清除这类记录": {
+    "message": "Borrar esta categoría"
+  },
+  "暂无记录": {
+    "message": "Sin registros"
+  },
+  "JSON 包含进度、花园、外观与关注，不含搜索词和本次时段。": {
+    "message": "El JSON incluye progreso, jardín, apariencia y seguimientos. No incluye búsquedas ni el cielo actual."
+  },
+  "导出 JSON": {
+    "message": "Exportar JSON"
+  },
+  "导入 JSON": {
+    "message": "Importar JSON"
+  },
+  "全部清除": {
+    "message": "Borrar todo"
+  },
+  "取消关注": {
+    "message": "Dejar de seguir"
+  },
+  "正在检查…": {
+    "message": "Comprobando…"
+  },
+  "与关注时的版本一致": {
+    "message": "Misma versión que al empezar a seguir"
+  },
+  "暂时无法检查更新": {
+    "message": "No se pueden comprobar actualizaciones ahora"
+  },
+  "证据不足，待核对": {
+    "message": "Faltan pruebas para verificarlo"
+  },
+  "有会影响配置的更新": {
+    "message": "Hay un cambio que afecta a la configuración"
+  },
+  "还未检查": {
+    "message": "Sin comprobar"
+  },
+  "留意更新": {
+    "message": "Seguir cambios"
+  },
+  "上次核验": {
+    "message": "Última verificación"
+  },
+  "复核 Bot 的配置有变化": {
+    "message": "Cambios en los ajustes del bot de revisión"
+  },
+  "团队默认预设会影响新建的 Bot。已有 Bot 可能保留原来的选择。": {
+    "message": "El valor del equipo afecta a los bots nuevos. Los existentes pueden conservar su ajuste anterior."
+  },
+  "创建前确认是否沿用默认。创建后，读回实际预设。": {
+    "message": "Antes de crearlo, comprueba si heredará el valor del equipo. Después, verifica el ajuste real."
+  },
+  "忽略这次": {
+    "message": "Omitir este cambio"
+  },
+  "恢复环境音": {
+    "message": "Reanudar sonido ambiental"
+  },
+  "已核对 {count} 项": {
+    "message": "Elementos revisados: {count}"
+  },
+  "种下了 {count} 朵花": {
+    "message": "Flores plantadas: {count}"
+  },
+  "上次来访": {
+    "message": "Última visita"
+  },
+  "对照测试": {
+    "message": "Prueba comparativa"
+  },
+  "创建参数": {
+    "message": "Parámetros de creación"
+  },
+  "回退测试": {
+    "message": "Prueba de respaldo"
+  },
+  "上游读回": {
+    "message": "Lectura del motor"
+  },
+  "macOS 读回": {
+    "message": "Lectura en macOS"
+  },
+  "关于 Goodloop": {
+    "message": "Acerca de Goodloop"
+  },
+  "永葆好奇心": {
+    "message": "Que viva la curiosidad"
+  },
+  "刚上大学时，我想做一个项目，却不知道怎么写代码。我去找老师，翻教程，试着让 AI 帮我把想法做出来。": {
+    "message": "Al empezar la universidad tenía un proyecto en mente y no sabía programar. Pregunté a mis profesores, busqué tutoriales y probé a hacerlo con ayuda de la IA."
+  },
+  "一路上，我慢慢学会了一种探索的方法。把问题说清楚，动手试一小步，再看结果里藏着什么新问题。": {
+    "message": "Poco a poco encontré mi manera de explorar. Formular bien la pregunta, hacer una pequeña prueba y ver qué nuevas preguntas surgen."
+  },
+  "加入 DIYBOT 微信群": {
+    "message": "Unirte a DIYBOT en WeChat"
+  },
+  "打开 dora 的微信二维码": {
+    "message": "Abrir el código QR de WeChat de dora"
+  },
+  "dora 的个人微信二维码": {
+    "message": "Código QR personal de dora en WeChat"
+  },
+  "先加我的私人微信 dora": {
+    "message": "Primero agrégame en WeChat · dora"
+  },
+  "备注「DIYBOT」，我再拉你进群。": {
+    "message": "Escribe «DIYBOT» en la solicitud y te invitaré al grupo."
+  },
+  "保存微信二维码": {
+    "message": "Guardar código QR de WeChat"
+  },
+  "带个问题来 DIYBOT 探索群聊聊。还没想好从哪儿开始，也没关系。": {
+    "message": "Trae una pregunta al grupo DIYBOT en WeChat, aunque aún no sepas por dónde empezar."
+  },
+  "我把这些尝试写进了 Goodloop。在群里，我们可以一起拆解问题，试试彼此的办法。": {
+    "message": "Comparto mis experimentos en Goodloop. En el grupo podemos analizar las preguntas juntos y probar las ideas de los demás."
+  },
+  "扫码加微信，备注「DIYBOT」，我会邀请你加入社群。": {
+    "message": "Escanea mi código QR de WeChat y escribe «DIYBOT» en la solicitud. Te invitaré a la comunidad."
+  },
+  "无法完整读取本地记录，未导出文件。": {
+    "message": "No se pudieron leer todos los datos locales. No se exportó ningún archivo."
+  }
+}

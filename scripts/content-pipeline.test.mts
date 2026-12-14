@@ -155,7 +155,7 @@ test('公开投影与复制源字节一致，草稿和未列出页面不进入�
     const originals = generated.get('articles.json') as Record<string, string>;
     assert.ok(originals['/guide/start/visible'].includes('[设置](/guide/start/information#team-agent-preset)'));
     assert.equal(await readFile(join(outDir, 'articles/start/visible.md'), 'utf8'), originals['/guide/start/visible']);
-    const index = JSON.parse(generated.get('search-index.json') as string);
+    const {records: index} = JSON.parse(generated.get('search-index.json') as string);
     assert.ok(index.some((record: {text: string}) => record.text.includes(revision)));
     const llms = await readFile(join(outDir, 'llms.txt'), 'utf8');
     assert.match(llms, /\.\/articles\/start\/visible\.md/);

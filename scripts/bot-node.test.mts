@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import fc from 'fast-check';
 
 function canonicalizeMarkdown(bytes: Uint8Array): string {
   let text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
@@ -93,4 +94,18 @@ test('static/_headers 与 vercel.json 为 bot-node.json 与 workflows 配置 UTF
 
   assert.equal(headerOf('/.well-known/bot-node.json', 'Content-Type'), 'application/json; charset=utf-8');
   assert.equal(headerOf('/workflows/:name.md', 'Content-Type'), 'text/markdown; charset=utf-8');
+});
+
+test('55cf44c · 工作流换行、BOM 和 Unicode 等价写法不改变规范文本，JSON 对象键顺序无关', () => {
+  fc.assert(fc.property(fc.array(fc.stringMatching(/^[a-z0-9]{1,18}$/), {minLength: 1}),
+    fc.integer({min: 0, max: 12}), fc.dictionary(fc.string(), fc.jsonValue()), (lines, padding, obj) => {
+      const body = lines.map(line => 'café ' + line).join('\n');
+      const normalized = (text: string) => canonicalizeMarkdown(Buffer.from(text));
+      for (const sep of ['\r', '\r\n', '\n']) {
+        const variant = '\uFEFF' + body.normalize('NFD').replaceAll('\n', sep) + sep.repeat(padding);
+        assert.equal(normalized(variant), body + '\n');
+        assert.equal(normalized(normalized(variant)), normalized(variant));
+      }
+      assert.equal(canonicalizeJson(obj), canonicalizeJson(Object.fromEntries(Object.entries(obj).reverse())));
+    }), {seed: 552021, numRuns: 75});
 });

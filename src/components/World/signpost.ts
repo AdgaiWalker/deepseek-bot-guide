@@ -1,28 +1,14 @@
 import * as THREE from 'three';
-import {signpostFoot} from './terrain';
+import {signpostFoot} from './terrain.ts';
+import {blocksFactory, cssVars, type Block} from './blocks.ts';
 
 export function createSignpost(scene: THREE.Scene, sign: HTMLElement) {
   const root = new THREE.Group();
   scene.add(root);
-  const wood = new THREE.MeshLambertMaterial();
-  const cube = new THREE.BoxGeometry();
-  const color = new THREE.Color();
-  const matrix = new THREE.Matrix4();
-  type Box = [number, number, number, number, number, number, number];
-
-  function build(parts: Box[]) {
-    const mesh = new THREE.InstancedMesh(cube, wood, parts.length);
-    mesh.castShadow = mesh.receiveShadow = true;
-    parts.forEach(([tint, x, y, z, w, h, d], i) => {
-      mesh.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z));
-      mesh.setColorAt(i, color.setHex(tint));
-    });
-    root.add(mesh);
-    return mesh;
-  }
-
   const edge = 0x392540;
-  const post = build([
+  const blocks = blocksFactory();
+  const add = (parts: Block[]) => blocks(root, parts);
+  const post = add([
     [edge, 0, 0, 0, 1, 1, 0.4],
     [0x85402e, 0, 0, 0.21, 0.8, 0.988, 0.1],
     [0xc5783e, -0.08, 0, 0.27, 0.54, 0.98, 0.05],
@@ -31,8 +17,8 @@ export function createSignpost(scene: THREE.Scene, sign: HTMLElement) {
     [0x9c502a, -0.19, 0.23, 0.31, 0.08, 0.31, 0.02],
   ]);
 
-  // Blades and a few stones overlap the buried end of the post.
-  const grass = build([
+  // Blades and stones overlap the buried end of the post.
+  const grass = add([
     [0x707461, -0.27, 0.04, 0.09, 0.22, 0.11, 0.23],
     [0xc4bd90, -0.27, 0.1, 0.09, 0.17, 0.04, 0.17],
     [0x7e805d, 0.23, 0.02, 0.17, 0.16, 0.07, 0.13],
@@ -45,40 +31,23 @@ export function createSignpost(scene: THREE.Scene, sign: HTMLElement) {
   ]);
   const contact = new THREE.Mesh(
     new THREE.CircleGeometry(1, 12),
-    new THREE.MeshBasicMaterial({
-      color: 0x213212,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-    }),
+    new THREE.MeshBasicMaterial({color: 0x213212, transparent: true, opacity: 0.42, depthWrite: false}),
   );
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = 0.005;
   root.add(contact);
 
-  const planks: Box[] = [];
-  // Interlocking strips form the stepped arrow tip. Units are fractions
-  // of the plank's width and height, depth is in camera units.
-  function plank(c: number, y: number, z: number, inset: number) {
+  // Interlocking strips form the stepped arrow tip.
+  const planks: Block[] = [];
+  for (const [c, y, z, inset] of [
+    [edge, -0.045, 0, 0], [0x874424, -0.045, 0.08, 0.055],
+    [edge, 0.03, 0.16, 0], [0xe88e35, 0.03, 0.23, 0.055], [0xffd64f, 0.067, 0.3, 0.105],
+  ]) {
     for (let i = 0; i < 5; i++) {
-      const left = -0.5 + inset / 5 + (i > 3 ? 0.018 : 0);
-      const right = 0.5 - i * 0.022 - inset / 5;
-      planks.push([
-        c,
-        (left + right) / 2,
-        y,
-        z - i * 0.007,
-        right - left,
-        1 - 0.18 * (4 - i) - 2 * inset,
-        0.09,
-      ]);
+      const left = -0.5 + inset / 5 + (i > 3 ? 0.018 : 0), right = 0.5 - i * 0.022 - inset / 5;
+      planks.push([c, (left + right) / 2, y, z - i * 0.007, right - left, 1 - 0.18 * (4 - i) - 2 * inset, 0.09]);
     }
   }
-  plank(edge, -0.045, 0, 0);
-  plank(0x874424, -0.045, 0.08, 0.055);
-  plank(edge, 0.03, 0.16, 0);
-  plank(0xe88e35, 0.03, 0.23, 0.055);
-  plank(0xffd64f, 0.067, 0.3, 0.105);
   planks.push(
     [0xffefab, -0.04, 0.36, 0.36, 0.82, 0.09, 0.06],
     [0xfffae3, -0.32, 0.36, 0.4, 0.22, 0.09, 0.02],
@@ -87,27 +56,19 @@ export function createSignpost(scene: THREE.Scene, sign: HTMLElement) {
     [edge, -0.431, 0.035, 0.36, 0.031, 0.135, 0.05],
     [0xffe7a4, -0.436, 0.06, 0.4, 0.013, 0.062, 0.05],
   );
-  const board = build(planks);
-  board.material = wood.clone();
+  const board = add(planks);
+  board.material = board.material.clone();
   board.rotation.set(0, -0.035, 0.022);
 
-  const anchor = new THREE.Vector3();
-  let halfWidth = 0,
-    halfHeight = 0;
+  const anchor = new THREE.Vector3(), setVar = cssVars(sign);
+  let halfW = 0, halfH = 0;
 
   function resize(width: number, height: number) {
-    halfWidth = width / 2;
-    halfHeight = height / 2;
+    halfW = width / 2;
+    halfH = height / 2;
     root.position.copy(signpostFoot(width / height));
-
-    // The responsive link supplies dimensions only. All positions originate
-    // at the terrain contact point and the board is fastened to the post.
-    const unit = 10 / height;
-    const w = sign.offsetWidth * unit;
-    const h = sign.offsetHeight * unit;
-    const boardY = width <= height ? 1.48 : 1.77;
-    const top = boardY + h * 0.81;
-    const buried = 0.16;
+    const unit = 10 / height, w = sign.offsetWidth * unit, h = sign.offsetHeight * unit;
+    const boardY = width <= height ? 1.48 : 1.77, top = boardY + h * 0.81, buried = 0.16;
     post.scale.set(0.36 * h, top + buried, 0.55 * h);
     post.position.y = (top - buried) / 2;
     board.scale.set(w, h, 0.46 * h);
@@ -117,19 +78,12 @@ export function createSignpost(scene: THREE.Scene, sign: HTMLElement) {
     root.updateMatrixWorld(true);
   }
 
-  function update(camera: THREE.Camera, night: number) {
+  function update(camera: THREE.Camera, night: number, lit: boolean) {
     // Bright paint keeps the dark lettering readable in moonlight.
-    board.material.color.setRGB(
-      1 + 4 * night,
-      1 + 1.85 * night,
-      1 + 0.56 * night,
-    );
-
-    // Project the centre of the painted face, not the back of the plank.
+    board.material.color.setRGB(1 + 4 * night, 1 + 1.85 * night, 1 + 0.56 * night);
+    if (lit) board.material.color.multiplyScalar(1.26);
     anchor.set(0, 0.025, 0.35).applyMatrix4(board.matrixWorld).project(camera);
-    const left = ((1 + anchor.x) * halfWidth).toFixed(2);
-    const top = ((1 - anchor.y) * halfHeight).toFixed(2);
-    sign.style.setProperty('--face', `translate(${left}px, ${top}px)`);
+    setVar('--face', `translate(${((1 + anchor.x) * halfW).toFixed(2)}px, ${((1 - anchor.y) * halfH).toFixed(2)}px)`);
   }
   return {resize, update};
 }

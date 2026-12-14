@@ -74,6 +74,12 @@
       ]
     },
     {
+      "id": "about",
+      "title": "关于",
+      "kind": "page",
+      "route": "/about"
+    },
+    {
       "id": "github",
       "title": "GitHub",
       "kind": "external",

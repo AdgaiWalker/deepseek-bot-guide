@@ -1,0 +1,55 @@
+import * as v from 'valibot';
+
+export const docBase = 'start';
+
+// Construct the schema only during validation. The browser only needs docBase.
+function navigationSchema() {
+  const name = v.pipe(v.string(), v.nonEmpty(), v.check(text => text.trim() === text));
+  const common = {id: name, title: name};
+  const route = v.pipe(name, v.regex(/^\/[\w-]+(?:\/[\w-]+)*$/));
+  const page = v.object({doc: v.pipe(name, v.regex(/^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i)), source: v.optional(name)});
+  const pages = v.pipe(v.array(page), v.nonEmpty());
+  const group = v.object({...common, kind: v.literal('group'), pages});
+  const section = v.pipe(v.object({
+    ...common, kind: v.literal('section'),
+    children: v.optional(v.pipe(v.array(group), v.nonEmpty())), pages: v.optional(pages),
+  }), v.check(n => Boolean(n.children) !== Boolean(n.pages), 'section 必须且只能包含 children 或 pages 之一'));
+  return v.object({
+    id: name, parentId: v.null(),
+    children: v.pipe(v.array(v.variant('kind', [
+      v.object({...common, kind: v.literal('home'), route: v.literal('/')}),
+      v.object({...common, kind: v.literal('page'), route}),
+      v.object({...common, kind: v.literal('external'), href: v.pipe(name, v.url(), v.regex(/^https?:\/\//))}),
+      section,
+    ], 'kind 非法')), v.nonEmpty()),
+  });
+}
+
+export type GoodloopTree = v.InferOutput<ReturnType<typeof navigationSchema>>;
+
+export function validateGoodloopTree(input: unknown) {
+  const result = v.safeParse(navigationSchema(), input);
+  if (!result.success)
+    return {ok: false, docs: [], errors: result.issues.map(i => `${v.getDotPath(i)}: ${i.message}`)};
+  const {id, children} = result.output;
+  const errors: string[] = [];
+  const docs = new Set<string>(), ids = new Set([id]), routes = new Set<string>();
+  const include = (set: Set<string>, value: string, label: string) => {
+    if (set.has(value)) errors.push(`存在重复 ${label}：${value}`);
+    set.add(value);
+  };
+  for (const node of children) {
+    include(ids, node.id, '节点 id');
+    if ('route' in node) include(routes, node.route, 'route');
+    if (node.kind !== 'section') continue;
+    for (const item of node.children ?? []) include(ids, item.id, '节点 id');
+    for (const ref of node.pages ?? node.children!.flatMap(g => g.pages)) {
+      include(docs, ref.doc, 'doc');
+      include(routes, `/${docBase}/${ref.doc}`, 'route');
+    }
+    if (node.pages && (node.id === 'guide' || node.id === 'prototype' || node.id in Object.prototype))
+      errors.push('侧栏 ID 保留');
+  }
+  if (children.filter(n => n.kind === 'section' && n.children).length > 1) errors.push('存在多个主手册');
+  return {ok: !errors.length, docs: Array.from(docs), errors};
+}

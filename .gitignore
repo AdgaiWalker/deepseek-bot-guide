@@ -5,3 +5,5 @@
 .DS_Store
 /static/tasks/
 /src/generated/
+/test-results/
+/playwright-report/

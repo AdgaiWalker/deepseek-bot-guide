@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import fc from 'fast-check';
 import {prepareTasks} from './prepare-content.mts';
 
 const read = (file: string) => readFileSync(new URL(`../content/${file}.md`, import.meta.url), 'utf8');
@@ -26,6 +27,43 @@ test('首课材料的任意排列和两种换行格式都保持 A、B、C 的标
     assert.doesNotMatch(expected[name], /\{\{/);
     assert.match(expected[name], /只用公开或脱敏材料。请勿提供、索要或转述明文密码、API 密钥、私钥或验证码。/);
   }
+});
+
+test('f633e41/2093655 · 属性测试：任意材料正文、顺序与换行仍产出唯一有序派单，非法变体全部拒绝', () => {
+  const [, template, checklist, handoff] = inputs;
+  const safeBody = fc.stringMatching(/^[a-zA-Z0-9\u4e00-\u9fa5$&._ -]{1,28}$/)
+    .map(s => s.trim() || 'sample');
+  const slug = fc.stringMatching(/^[a-z0-9-]{1,16}$/);
+  fc.assert(fc.property(
+    safeBody, safeBody, safeBody,
+    fc.tuple(safeBody, safeBody, safeBody),
+    fc.tuple(slug, slug, slug),
+    fc.shuffledSubarray([0, 1, 2] as const, {minLength: 3, maxLength: 3}),
+    fc.constantFrom('\n', '\r\n'),
+    (decision, constraints, originNote, notes, paths, order, nl) => {
+      const labels = ['A', 'B', 'C'] as const;
+      const makeSections = (idxs: readonly number[]) => [
+        `## 决定\n${decision}`,
+        `## 硬条件\n${constraints}`,
+        `## 案例出处\n${originNote}`,
+        ...idxs.map(i => `## 资料 ${labels[i]}\n${notes[i]} [原文](https://example.test/${paths[i]})`),
+      ].join('\n\n') + '\n';
+      const canonical = prepareTasks(makeSections([0, 1, 2]), template, checklist, handoff);
+      const permuted = prepareTasks(makeSections(order).replaceAll('\n', nl), template, checklist, handoff);
+      assert.equal(permuted['first-assignment'].replaceAll('\r\n', '\n'), canonical['first-assignment']);
+      const out = canonical['first-assignment'];
+      const posA = out.indexOf('## 资料 A');
+      const posB = out.indexOf('## 资料 B');
+      const posC = out.indexOf('## 资料 C');
+      assert(posA >= 0 && posA < posB && posB < posC);
+      assert(out.includes(decision) && out.includes(constraints));
+      for (const i of [0, 1, 2]) assert(out.includes(`https://example.test/${paths[i]}`));
+      assert(!canonical['compare-sources'].includes(`https://example.test/${paths[0]}`));
+      // Extra source D or http-only link must fail
+      assert.throws(() => prepareTasks(makeSections([0, 1, 2]) + '\n## 资料 D\n[x](https://example.test/d)\n', template, checklist, handoff), /三份非空/);
+      assert.throws(() => prepareTasks(makeSections([0, 1, 2]).replace('https://', 'http://'), template, checklist, handoff), /缺少原文链接/);
+    },
+  ), {seed: 63341, numRuns: 100});
 });
 
 test('拒绝缺项、缺链接、重复材料以及任一未解析或重复的占位符', () => {

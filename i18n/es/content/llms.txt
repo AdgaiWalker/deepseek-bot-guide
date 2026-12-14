@@ -1,0 +1,22 @@
+# Manual DIYBOT
+
+> Deja las tareas repetitivas al bot y reserva tu energía para explorar. Elige algo que quieras entender, probar o crear y encarga una pequeña parte a DeepSeek Bot.
+
+- [Cómo usar este manual](./start/handbook)
+- [Instalación y conexión](./start/install)
+- [Compara tres fuentes y toma una decisión](./start/first-task)
+- [Convierte un buen resultado en un encargo reutilizable](./start/apprentice)
+- [Traspaso y revisión entre dos bots](./start/advanced)
+- [Configurar el bot revisor](./start/review-bot)
+- [Recursos](./start/information)
+- [Herramientas](./start/tools)
+- [Novedades](./start/log)
+
+## Prompts
+
+- [Encargo inicial](./tasks/first-assignment.md)
+- [Plantilla de encargo](./tasks/compare-sources.md)
+- [Lista de control](./tasks/review-checklist.md)
+- [Perfil de equipo en v0.4.7](./knowledge/ds-bot-v0-4-7-team-preset.md)
+- [Traspaso de ejecución a revisión](./tasks/review-handoff.md)
+- [DS Bot · Notas de versión](https://github.com/Fei-Craft/DS-Bot/releases/latest)

@@ -10,6 +10,8 @@ export const teamPreset = {
   engineLabel: '普通 DSH 模型',
   commit,
   promptName: 'review-handoff',
+  releaseId: 'release-047',
+  readbackIds: ['observed-readback-047', 'desktop-readback-047'],
   updateId: 'update.ds-bot.team-agent-preset',
   recipeId: 'bot.review',
   objects: [

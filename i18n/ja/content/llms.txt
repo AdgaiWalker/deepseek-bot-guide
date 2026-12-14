@@ -1,0 +1,22 @@
+# DIYBOT ガイド
+
+> 手間のかかる作業は Bot に任せて、探索に時間を使いましょう。知りたいこと、試したいこと、作りたいものを一つ選び、まず一部分を DeepSeek Bot に頼んでみます。
+
+- [この手引きの使い方](./start/handbook)
+- [インストールと接続](./start/install)
+- [三つの資料を比べて判断する](./start/first-task)
+- [うまくいった依頼を再利用する](./start/apprentice)
+- [二つの Bot で引き継ぎとレビュー](./start/advanced)
+- [レビュー Bot の設定](./start/review-bot)
+- [情報](./start/information)
+- [ツール](./start/tools)
+- [更新履歴](./start/log)
+
+## プロンプト
+
+- [初回の依頼文](./tasks/first-assignment.md)
+- [依頼テンプレート](./tasks/compare-sources.md)
+- [チェックリスト](./tasks/review-checklist.md)
+- [v0.4.7 チーム既定のエージェント設定](./knowledge/ds-bot-v0-4-7-team-preset.md)
+- [実行からレビューへの引き継ぎ](./tasks/review-handoff.md)
+- [DS Bot · リリースノート](https://github.com/Fei-Craft/DS-Bot/releases/latest)

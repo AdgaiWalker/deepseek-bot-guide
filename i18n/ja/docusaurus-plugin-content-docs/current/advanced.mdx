@@ -1,0 +1,31 @@
+---
+title: "二つの Bot で引き継ぎとレビュー"
+hide_title: true
+---
+
+import CopyPage from '@site/src/components/CopyPage';
+import CopyPrompt from '@site/src/components/CopyPrompt';
+
+<CopyPage>
+
+# 二つの Bot で引き継ぎとレビュー
+
+</CopyPage>
+
+手動で安定した反復作業を選び、実行側とレビュー側にそれぞれ確認できる成果物を求めます。
+
+## レビューを切り分ける {/* #split-review */}
+
+> 次の作業を実行とレビューに分けてください。実行 Bot は結果と原典を提出し、レビュー Bot は合格条件に沿って重要な判断を確かめ、不足する証拠を示します。最初に役割、読み書きの範囲、引き継ぎ内容の確認を求めてください。証拠が矛盾する場合や外部操作が必要な場合は止まり、私の判断を待ってください。
+
+初回の課題から既知の誤りを一つ選び、どの資料と条件が食い違うか確認させます。 [判断の根拠を原文で確認](./first-task.mdx#review)
+
+## 実行からレビューへの引き継ぎ {/* #review-handoff */}
+
+役割と実行条件を確認してからレビュー Bot に依頼文を渡します。 [レビュー Bot の設定](./review-bot.mdx)
+
+<CopyPrompt name="review-handoff" label="引き継ぎプロンプト" />
+
+## チームの既定値を変更したらどの Bot から確認するか {/* #team-preset-case */}
+
+既存、既定値を継承した新規、明示的に選んだ新規を分け、保存値を比較します。バージョン、根拠、二つの記録はレビュー Bot の設定から参照できます。 [v0.4.7 チーム既定のエージェント設定](./log.mdx#team-agent-preset) · [エージェント設定の比較](./tools.md#verify-agent-preset) · [レビュー Bot の設定](./review-bot.mdx)

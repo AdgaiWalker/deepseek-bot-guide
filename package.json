@@ -11,7 +11,13 @@
     "serve": "docusaurus serve --host 127.0.0.1 --no-open",
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.mts knowledge-sample/verify.test.mts",
-    "verify": "pnpm run --parallel '/^(typecheck|test|build)$/' && pnpm verify:site",
+    "prove": "node proofs/invariants.mts && node proofs/graph.mts && node proofs/storage.mts",
+    "bench": "node bench/core.mjs",
+    "size": "node bench/size.mjs",
+    "bench:web": "node bench/web.mjs",
+    "test:browser": "playwright test",
+    "test:writing": "node tests/writing.mjs",
+    "verify": "pnpm run --parallel '/^(typecheck|test|prove|build)$/' && pnpm verify:site",
     "verify:site": "node scripts/verify-site.mjs"
   },
   "dependencies": {
@@ -20,10 +26,10 @@
     "@docusaurus/preset-classic": "3.10.2",
     "@mdx-js/react": "^3.1.0",
     "lucide-react": "1.87.0",
-    "minisearch": "7.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "valibot": "1.2.0"
   },
   "devDependencies": {
     "@docusaurus/mdx-loader": "3.10.2",
@@ -35,11 +41,15 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.180.0",
+    "fast-check": "4.11.0",
     "mdast-util-to-string": "4.0.0",
+    "minisearch": "7.2.0",
+    "playwright": "1.65.2",
     "remark-mdx": "3.1.1",
     "remark-parse": "11.0.0",
     "typescript": "5.9.3",
     "unified": "11.0.5",
-    "unist-util-visit": "5.2.0"
+    "unist-util-visit": "5.2.0",
+    "z3-solver": "5.5.0"
   }
 }

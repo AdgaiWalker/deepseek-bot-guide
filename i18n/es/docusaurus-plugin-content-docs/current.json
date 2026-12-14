@@ -1,0 +1,14 @@
+{
+  "sidebar.guide.category.手册说明": {
+    "message": "Guía"
+  },
+  "sidebar.guide.category.入门": {
+    "message": "Primeros pasos"
+  },
+  "sidebar.guide.category.学徒": {
+    "message": "Práctica"
+  },
+  "sidebar.guide.category.高手": {
+    "message": "Avanzado"
+  }
+}

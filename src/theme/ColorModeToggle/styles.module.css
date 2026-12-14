@@ -1,0 +1,40 @@
+.controls {display: flex; align-items: center; gap: 0.2rem;}
+.action, .knob {display: grid; place-items: center;}
+.action {
+  padding: 0;
+  background: transparent;
+  color: var(--ifm-color-content);
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 0.6rem;
+}
+.action:last-of-type:hover {background: var(--gl-surface);}
+.track {
+  display: block;
+  width: 42px;
+  height: 24px;
+  padding: 3px;
+  background: #eef1f6;
+  box-shadow: inset 0 0 0 1px #19294030;
+  border-radius: 14px;
+  transition: background-color 200ms ease, box-shadow 180ms ease;
+}
+.action:hover .track {box-shadow: inset 0 0 0 1px var(--ifm-color-primary);}
+.knob {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  color: #24344c;
+  box-shadow: 0 1px 3px #091b3336;
+  transition: transform 230ms cubic-bezier(0.32, 0.72, 0, 1), background-color 180ms ease;
+}
+.knob svg {grid-area: 1 / 1; transition: opacity 160ms ease, transform 220ms var(--gl-ease);}
+.moon {opacity: 0; transform: rotate(-60deg) scale(0.72);}
+:global(html[data-theme='dark']) .track {background: #35445f; box-shadow: inset 0 0 0 1px #b9cfff66;}
+:global(html[data-theme='dark']) .knob {transform: translateX(18px); background: #172034; color: #ffe5a2;}
+:global(html[data-theme='dark']) .moon {opacity: 1; transform: none;}
+:global(html[data-theme='dark']) .sun {opacity: 0; transform: rotate(60deg) scale(0.72);}
+:global(.navbar-sidebar__brand) > div:has(> .controls) {margin-right: 0 !important;}

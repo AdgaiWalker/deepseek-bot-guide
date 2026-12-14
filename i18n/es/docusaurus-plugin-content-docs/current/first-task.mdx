@@ -1,0 +1,63 @@
+---
+title: "Compara tres fuentes y toma una decisión"
+hide_title: true
+---
+
+import CopyPage from '@site/src/components/CopyPage';
+import CopyPrompt from '@site/src/components/CopyPrompt';
+import ReviewChecklist from '@site/src/components/ReviewChecklist';
+
+<CopyPage>
+
+# Compara tres fuentes y toma una decisión
+
+</CopyPage>
+
+## ¿Joplin u Obsidian? {/* #define */}
+
+Quiero editar notas Markdown en sus carpetas y subcarpetas y **guardarlas en la ruta original**, sin complementos ni enlaces manuales para cada archivo.
+
+## Encarga la tarea al bot {/* #assign */}
+
+Pega el encargo en el bot y envíalo. [Instalación y conexión](./install.mdx)
+
+<CopyPrompt name="first-assignment" label="encargo completo" />
+
+## Contrasta las afirmaciones con las fuentes {/* #review */}
+
+Cuando tengas la tabla, usa estas fuentes para comprobar lo que podría cambiar tu decisión. El ejercicio adapta una consulta pública. [Consulta original](https://discourse.joplinapp.org/t/question-how-do-i-work-on-local-files-load-save/39547)
+
+| Fuente | Qué comprobar |
+| --- | --- |
+| A · [Guía de importación de Joplin](https://joplinapp.org/help/apps/import_export/#importing-from-markdown-files) | Cómo se transforma una carpeta importada en libretas, sublibretas y notas. |
+| B · [Guía de External File Sync](https://joplinapp.org/plugins/plugin/cx.mccormick.syncnotes/) | Las condiciones para guardar en el archivo original, en Features y Usage. |
+| C · [Almacenamiento de Obsidian](https://obsidian.md/help/data-storage) | Los dos primeros párrafos sobre archivos Markdown locales y carpetas |
+
+Supón que el bot dice «Joplin importa carpetas y guarda los cambios en archivos, así que cumple los requisitos». Revisa Usage en B y formula esta pregunta.
+
+> ¿Qué elemento modifica cada opción descrita en A y B, y en qué condiciones? ¿Qué fuente demuestra que puedo guardar en la ruta original sin complementos ni vínculos manuales? Cita los pasajes pertinentes y explica cómo cambia tu recomendación.
+
+<details>
+<summary>Ver una respuesta de ejemplo</summary>
+
+| Conclusión | Prueba |
+| --- | --- |
+| Joplin importa una carpeta como una jerarquía de libretas, sublibretas y notas dentro de la aplicación. | A · Importing from Markdown files |
+| Para guardar en el archivo externo se necesita un complemento y vincular cada nota con su archivo. | B · Features / Usage |
+| Las notas de Obsidian son archivos Markdown en carpetas y subcarpetas locales. | C · Los dos primeros párrafos sobre archivos Markdown locales y carpetas |
+
+Prueba primero Obsidian. Trabaja con dos copias de notas y coloca una en una subcarpeta. Abre la carpeta, edita una línea y comprueba con un editor de texto que el cambio quedó en la misma ruta.
+
+</details>
+
+## Herramientas {/* #tools */}
+
+Revisa el resultado con esta lista. Busca primero la prueba que más pueda cambiar tu decisión.
+
+<ReviewChecklist />
+
+## Aplica el método a tu caso {/* #transfer */}
+
+Resume la decisión en una frase. Elige uno o dos criterios decisivos, añade tus fuentes a la plantilla y revisa el resultado con la misma lista.
+
+<CopyPrompt name="compare-sources" label="Plantilla de encargo" />

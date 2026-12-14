@@ -4,20 +4,11 @@ import type {Props} from '@theme/DocSidebar';
 import {sidebarRevision, subscribeToSidebarReset} from '../../sidebar-expansion';
 
 function numberArticles(sidebar: Props['sidebar']): Props['sidebar'] {
-  let position = 0;
-
-  function numberItems(items: Props['sidebar']): Props['sidebar'][number][] {
-    return items.map(item => {
-      if (item.type === 'category') return {...item, items: numberItems(item.items)};
-      if (item.type === 'link' && item.docId) {
-        position += 1;
-        return {...item, label: `${position}. ${item.label}`};
-      }
-      return item;
-    });
-  }
-
-  return numberItems(sidebar);
+  let n = 0;
+  const walk = (items: Props['sidebar']): Props['sidebar'][number][] => items.map(item =>
+    item.type === 'category' ? {...item, items: walk(item.items)}
+      : item.type === 'link' && item.docId ? {...item, label: `${++n}. ${item.label}`} : item);
+  return walk(sidebar);
 }
 
 export default function DocSidebarWithExpansion(props: Props) {

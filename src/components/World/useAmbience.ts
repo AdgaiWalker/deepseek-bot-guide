@@ -1,32 +1,31 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
-import useBaseUrl from '@docusaurus/useBaseUrl';
+import {getRecord, observe, setRecord} from '../../knowledge/records';
+import {useEffect, useState} from 'react';
+import {useGreeting} from './useGreeting';
 
-const landscapes = [
-  {
-    cutoff: 950,
-    wind: 0.075,
-    swell: 0.11,
-    root: 392,
-    notes: [0, 4, 7, 9, 12, 16],
-  },
-  {
-    cutoff: 1600,
-    wind: 0.105,
-    swell: 0.16,
-    root: 220,
-    notes: [0, 5, 7, 10, 12, 17],
-  },
-  {
-    cutoff: 470,
-    wind: 0.05,
-    swell: 0.07,
-    root: 330,
-    notes: [0, 5, 7, 12, 14, 19],
-  },
+// [cutoff, wind, swell, root, notes]
+const landscapes: Array<[number, number, number, number, number[]]> = [
+  [950, 0.075, 0.11, 392, [0, 4, 7, 9, 12, 16]],
+  [1600, 0.105, 0.16, 220, [0, 5, 7, 10, 12, 17]],
+  [470, 0.05, 0.07, 330, [0, 5, 7, 12, 14, 19]],
+  [1120, 0.046, 0.085, 294, [0, 4, 7, 11, 12, 16]],
+  [330, 0.035, 0.055, 196, [0, 7, 12, 14, 16, 19]],
 ];
 
+function playTone(ctx: AudioContext, dest: AudioNode, at: number, hz: number,
+  length: number, level: number, attack = 0.025, endHz = hz) {
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.frequency.setValueAtTime(hz, at);
+  if (endHz !== hz) osc.frequency.exponentialRampToValueAtTime(endHz, at + length);
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(level, at + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  osc.connect(gain).connect(dest);
+  osc.start(at);
+  osc.stop(at + length + 0.01);
+}
+
 function playScene(ctx: AudioContext, scene: number) {
-  const {cutoff, wind, swell, root, notes} = landscapes[scene] ?? landscapes[0];
+  const [cutoff, wind, swell, root, notes] = landscapes[scene] ?? landscapes[0];
   const mix = ctx.createGain();
   mix.gain.value = 0;
   mix.gain.setTargetAtTime(1, ctx.currentTime, 0.16);
@@ -39,54 +38,30 @@ function playScene(ctx: AudioContext, scene: number) {
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   air.buffer = buffer;
   air.loop = true;
-  const filter = ctx.createBiquadFilter();
+  const filter = ctx.createBiquadFilter(), volume = ctx.createGain();
   filter.frequency.value = cutoff;
-  const volume = ctx.createGain();
   volume.gain.value = wind;
   air.connect(filter).connect(volume).connect(mix);
-  const tide = ctx.createOscillator();
-  const depth = ctx.createGain();
+  const tide = ctx.createOscillator(), depth = ctx.createGain();
   depth.gain.value = wind * (scene === 1 ? 0.75 : 0.4);
   tide.frequency.value = swell;
   tide.connect(depth).connect(volume.gain);
   air.start();
   tide.start();
 
-  function tone(
-    at: number,
-    hz: number,
-    length: number,
-    level: number,
-    endHz = hz,
-  ) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.setValueAtTime(hz, at);
-    osc.frequency.exponentialRampToValueAtTime(endHz, at + length);
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(level, at + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    osc.connect(gain).connect(mix);
-    osc.start(at);
-    osc.stop(at + length);
-  }
-
   let timer: number;
   function phrase() {
-    const start = ctx.currentTime + 0.08;
-    const offset = Math.floor(Math.random() * 3);
-    const melody = Math.random() < 0.5 ? [0, 2, 3] : [2, 1, 0];
-    const step = 0.4 + Math.random() * 0.36;
+    const start = ctx.currentTime + 0.08, offset = Math.floor(Math.random() * 3);
+    const melody = Math.random() < 0.5 ? [0, 2, 3] : [2, 1, 0], step = 0.4 + Math.random() * 0.36;
     melody.forEach((degree, i) => {
-      const hz = root * 2 ** (notes[degree + offset] / 12);
-      const at = start + step * i;
-      tone(at, hz, scene === 2 ? 3.8 : 2.4, 0.038);
-      tone(at, hz * 2.003, 0.85, 0.006);
+      const hz = root * 2 ** (notes[degree + offset] / 12), at = start + step * i;
+      playTone(ctx, mix, at, hz, scene === 2 ? 3.8 : 2.4, 0.038);
+      playTone(ctx, mix, at, hz * 2.003, 0.85, 0.006);
     });
     if (scene === 0) {
       const bird = 1400 + Math.random() * 300;
-      tone(start + 3.5, bird, 0.19, 0.009, bird * 1.45);
-      tone(start + 3.72, bird * 1.3, 0.23, 0.008, bird);
+      playTone(ctx, mix, start + 3.5, bird, 0.19, 0.009, 0.025, bird * 1.45);
+      playTone(ctx, mix, start + 3.72, bird * 1.3, 0.23, 0.008, 0.025, bird);
     }
     timer = window.setTimeout(phrase, 7500 + Math.random() * 6500);
   }
@@ -102,44 +77,34 @@ function playScene(ctx: AudioContext, scene: number) {
 }
 
 export function useAmbience(scene: number) {
-  const greetingUrl = useBaseUrl('/audio/loop-loop.wav?v=3');
-  const voice = useRef<HTMLAudioElement | null>(null);
+  const greet = useGreeting();
   const [audio, setAudio] = useState<AudioContext | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [preferred, setPreferred] = useState(false);
+  const unlock = (ctx: AudioContext) =>
+    void ctx.resume().catch(() => setAudio(current => (current === ctx ? null : current)));
 
   useEffect(() => {
-    // The greeting is played by the robot tap, independently of ambient audio.
-    if (typeof Audio !== 'function') return;
-    const clip = new Audio(greetingUrl);
-    clip.volume = 0.58;
-    voice.current = clip;
-    const pauseWhenHidden = () => {
-      if (document.hidden) clip.pause();
+    // The preference can offer a restart. Only an explicit audio gesture starts playback.
+    const sync = () => {
+      const enabled = !!getRecord('ambience');
+      setPreferred(enabled);
+      if (!enabled) setAudio(null);
     };
-    document.addEventListener('visibilitychange', pauseWhenHidden);
-    return () => {
-      document.removeEventListener('visibilitychange', pauseWhenHidden);
-      clip.pause();
-      voice.current = null;
-    };
-  }, [greetingUrl]);
+    sync();
+    return observe(['ambience'], sync);
+  }, []);
 
   useEffect(() => {
     if (!audio) {
       setUnavailable(typeof window.AudioContext !== 'function');
       return;
     }
+    // 给当前场景留出淡出时间。
     return () => {
-      // 给当前场景留出淡出时间。
       window.setTimeout(() => void audio.close().catch(() => {}), 210);
     };
   }, [audio]);
-
-  const resume = useCallback((ctx: AudioContext) => {
-    void ctx
-      .resume()
-      .catch(() => setAudio((current) => (current === ctx ? null : current)));
-  }, []);
 
   useEffect(() => {
     if (!audio) return;
@@ -150,7 +115,7 @@ export function useAmbience(scene: number) {
         stop = undefined;
         void audio.suspend().catch(() => {});
       } else {
-        resume(audio);
+        unlock(audio);
         stop = playScene(audio, scene);
       }
     };
@@ -160,18 +125,20 @@ export function useAmbience(scene: number) {
       document.removeEventListener('visibilitychange', sync);
       stop?.();
     };
-  }, [audio, scene, resume]);
+  }, [audio, scene]);
 
   function toggle() {
     if (audio) {
+      setRecord('ambience', undefined);
       setAudio(null);
       return;
     }
     try {
       // 在用户手势内解锁音频，避免移动浏览器拦截播放。
       const ctx = new AudioContext();
-      resume(ctx);
+      unlock(ctx);
       setAudio(ctx);
+      setRecord('ambience', true);
     } catch {
       setUnavailable(true);
     }
@@ -179,36 +146,11 @@ export function useAmbience(scene: number) {
 
   function chime(action: 'seed' | 'wave') {
     if (!audio || audio.state !== 'running') return;
-    const notes = {
-      seed: [659, 988, 1318],
-      wave: [784, 1047],
-    }[action];
-    notes.forEach((hz, i) => {
-      const at =
-        audio.currentTime + (action === 'seed' && i === 2 ? 0.62 : i * 0.082);
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.frequency.value = hz;
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(0.052, at + 0.009);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.32);
-      osc.connect(gain).connect(audio.destination);
-      osc.start(at);
-      osc.stop(at + 0.33);
+    (action === 'seed' ? [659, 988, 1318] : [784, 1047]).forEach((hz, i) => {
+      const at = audio.currentTime + (action === 'seed' && i === 2 ? 0.62 : i * 0.082);
+      playTone(audio, audio.destination, at, hz, 0.32, 0.052, 0.009);
     });
   }
 
-  function greet() {
-    const clip = voice.current;
-    if (!clip || document.hidden) return null;
-    // One voice at a time, even when the user taps repeatedly.
-    if (!clip.paused && !clip.ended) return clip;
-    clip.currentTime = 0;
-    void clip.play().catch((error) => {
-      if (error.name !== 'AbortError' && voice.current === clip) chime('wave');
-    });
-    return clip;
-  }
-
-  return {enabled: audio !== null, toggle, unavailable, chime, greet};
+  return {enabled: audio !== null, preferred, toggle, unavailable, chime, greet: () => greet(() => chime('wave'))};
 }

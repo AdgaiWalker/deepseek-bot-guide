@@ -1,0 +1,32 @@
+{
+  "title": {
+    "message": "DIYBOT Handbook"
+  },
+  "item.label.Prompt 手册": {
+    "message": "Prompts"
+  },
+  "item.label.信息": {
+    "message": "Resources"
+  },
+  "item.label.工具": {
+    "message": "Tools"
+  },
+  "item.label.日志": {
+    "message": "Updates"
+  },
+  "item.label.手册说明": {
+    "message": "Overview"
+  },
+  "item.label.入门": {
+    "message": "Getting started"
+  },
+  "item.label.学徒": {
+    "message": "Practice"
+  },
+  "item.label.高手": {
+    "message": "Advanced"
+  },
+  "item.label.关于": {
+    "message": "About"
+  }
+}

@@ -1,0 +1,22 @@
+# DIYBOT Handbook
+
+> Let your bot take care of the routine work so you can explore. Pick something you want to understand, try or build. Give DeepSeek Bot one small part of it.
+
+- [How to use this handbook](./start/handbook)
+- [Set up DS Bot](./start/install)
+- [Compare three sources and make a decision](./start/first-task)
+- [Turn a successful task into a reusable brief](./start/apprentice)
+- [Handoff and review with two bots](./start/advanced)
+- [Reviewer bot setup](./start/review-bot)
+- [Resources](./start/information)
+- [Tools](./start/tools)
+- [Updates](./start/log)
+
+## Prompts
+
+- [First assignment](./tasks/first-assignment.md)
+- [Blank assignment template](./tasks/compare-sources.md)
+- [Review checklist](./tasks/review-checklist.md)
+- [v0.4.7 default team agent preset](./knowledge/ds-bot-v0-4-7-team-preset.md)
+- [Handoff from execution to review](./tasks/review-handoff.md)
+- [DS Bot · Release notes](https://github.com/Fei-Craft/DS-Bot/releases/latest)

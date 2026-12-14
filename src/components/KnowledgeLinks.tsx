@@ -1,36 +1,53 @@
-import {usePluginData} from '@docusaurus/useGlobalData';
-import {type KnowledgeEntry, type PublicKnowledge} from '../knowledge/public';
+import s from './taskTools.module.css';
+import {translate} from '@docusaurus/Translate';
+import {WatchControl} from './UpdateNotice';
+import {useKnowledge} from './useKnowledge';
+import type {KnowledgeEntry} from '../knowledge/public';
+
+const shortTitles: Record<string, string> = {
+  'host-contrast-test': translate({message: '对照测试'}),
+  'client-input': translate({message: '创建参数'}),
+  'host-warning': translate({message: '回退测试'}),
+  'observed-readback-047': translate({message: '上游读回'}),
+  'desktop-readback-047': translate({message: 'macOS 读回'}),
+};
 
 export default function KnowledgeLinks({entry}: {entry: KnowledgeEntry}) {
-  const data = usePluginData('diybot-knowledge') as PublicKnowledge;
+  const data = useKnowledge();
   const view = data.entries[entry];
   return (
     <section data-knowledge-object={view.objectId} data-knowledge-relation={view.relationId}>
       <h2>{view.title}</h2>
-      <p>适用范围为 DS Bot {data.version} 的{data.engineLabel}。</p>
-      <ul>
+      <div className={s.scope}>
+        <span>{data.labels.scope} · DS Bot {data.version} · {data.engineLabel}</span>
+        <WatchControl />
+      </div>
+      <ul className={s.resources}>
         {view.links.map(link => <li key={link.id}><a href={link.href}>{link.title}</a></li>)}
-        <li><a href={data.caseHref}>案例 Markdown</a></li>
+        <li><a href={data.caseHref}>{data.labels.markdown}</a></li>
       </ul>
-      <h3>按创建方式核对</h3>
+      <h3>{data.labels.cases}</h3>
       <dl>
         {data.cases.map(row => (
           <div key={row.id} data-knowledge-case={row.id}>
             <dt><strong>{row.condition}</strong></dt>
             <dd>
-              {row.next} <a href={row.evidence.href}>{row.evidence.title}</a>
-              {row.readbacks.map(source => (
-                <span key={source.id}> · <a href={source.href}>{source.title}</a></span>
-              ))}
+              {row.next}
+              <span className={s.sources}>
+                {[row.evidence, ...row.readbacks].map(source =>
+                  <a key={source.id} href={source.href} aria-label={source.title} title={source.title}>
+                    {shortTitles[source.id] ?? source.title}
+                  </a>)}
+              </span>
             </dd>
           </div>
         ))}
       </dl>
       <details>
-        <summary>证据及覆盖范围</summary>
+        <summary>{data.labels.evidence}</summary>
         <ul>
           {data.evidence.map(source => (
-            <li key={source.id}><a href={source.href}>{source.title}</a> · {source.kind}。{source.coverage}</li>
+            <li key={source.id}><a href={source.href}>{source.title}</a> · {source.kind} · {source.coverage}</li>
           ))}
         </ul>
       </details>

@@ -3,7 +3,7 @@ import {mapMarkdownProse} from '../src/knowledge/markdown-text.ts';
 
 export function resolveArticleLinks(markdown: string, source: string, routes: ReadonlyMap<string, string>) {
   return mapMarkdownProse(markdown, prose => prose.replace(
-    /(\]\(<?)((?![a-z][\w+.-]*:|\/)[^\s()<>#]+\.mdx?)(?=[#\s)>])/gi,
+    /(\]\(<?)((?![a-z][\w+.-]*:|\/)[^\s()<>?#]+\.mdx?)(?=[?#\s)>])/gi,
     (match: string, opener: string, file: string) => {
       const route = routes.get(posix.join(posix.dirname(source), file));
       return route ? opener + route : match;

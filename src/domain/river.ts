@@ -177,17 +177,55 @@ export function findStreamOriginForDoc(
   };
 }
 
-/** 为水流汇入文档的 Markdown 原文注入主权署名（供 CopyPage 与 AI 读取的 articles/*.md 共用，幂等且不改原生页）。 */
+type AttributionFormatter = {
+  publicNote: (origin: DocStreamOrigin) => string;
+  privateNote: (origin: DocStreamOrigin) => string;
+};
+
+const ATTRIBUTION_COPY: Record<string, AttributionFormatter> = {
+  'zh-Hans': {
+    publicNote: o => `> 来源：[${o.stream.name}](${o.sourceUrl})（水流 \`${o.source}\`）`,
+    privateNote: o => `> 来源：[${o.stream.name}](${o.stream.origin})（非公开源稿，授权汇入本手册）`,
+  },
+  'zh-Hant': {
+    publicNote: o => `> 來源：[${o.stream.name}](${o.sourceUrl})（水流 \`${o.source}\`）`,
+    privateNote: o => `> 來源：[${o.stream.name}](${o.stream.origin})（非公開源稿，授權匯入本手冊）`,
+  },
+  en: {
+    publicNote: o => `> Source: [${o.stream.name}](${o.sourceUrl}) (stream \`${o.source}\`)`,
+    privateNote: o => `> Source: [${o.stream.name}](${o.stream.origin}) (unpublished draft shared with this handbook)`,
+  },
+  ja: {
+    publicNote: o => `> 出典：[${o.stream.name}](${o.sourceUrl})（ストリーム \`${o.source}\`）`,
+    privateNote: o => `> 出典：[${o.stream.name}](${o.stream.origin})（非公開原稿・本ハンドブック向けに共有）`,
+  },
+  ko: {
+    publicNote: o => `> 출처: [${o.stream.name}](${o.sourceUrl}) (스트림 \`${o.source}\`)`,
+    privateNote: o => `> 출처: [${o.stream.name}](${o.stream.origin}) (비공개 초안, 이 핸드북에 공유됨)`,
+  },
+  es: {
+    publicNote: o => `> Fuente: [${o.stream.name}](${o.sourceUrl}) (corriente \`${o.source}\`)`,
+    privateNote: o => `> Fuente: [${o.stream.name}](${o.stream.origin}) (borrador no publicado compartido con este manual)`,
+  },
+  'pt-BR': {
+    publicNote: o => `> Fonte: [${o.stream.name}](${o.sourceUrl}) (fonte \`${o.source}\`)`,
+    privateNote: o => `> Fonte: [${o.stream.name}](${o.stream.origin}) (rascunho não publicado compartilhado com este manual)`,
+  },
+};
+
+const EXISTING_ATTRIBUTION_RE = /^> (?:来源：|來源：|Source: |出典：|출처: |Fuente: |Fonte: )/m;
+
+/** 为水流汇入文档的 Markdown 原文注入主权署名（供 CopyPage 与 AI 读取的 articles/*.md 共用，按语言本地化、幂等且不改原生页）。 */
 export function attachStreamAttributionMarkdown(
   markdown: string,
   origin: DocStreamOrigin | null,
+  locale = 'zh-Hans',
 ): string {
   if (!origin) return markdown;
-  const note = origin.sourceUrl
-    ? `> 来源：[${origin.stream.name}](${origin.sourceUrl})（水流 \`${origin.source}\`）`
-    : `> 来源：[${origin.stream.name}](${origin.stream.origin})（非公开源稿，授权汇入本手册）`;
+  const formatter = ATTRIBUTION_COPY[locale] ?? ATTRIBUTION_COPY.en!;
+  const note = origin.sourceUrl ? formatter.publicNote(origin) : formatter.privateNote(origin);
   const normalized = markdown.replace(/\r\n?/g, '\n');
-  if (normalized.includes(note) || /^> 来源：/m.test(normalized)) return markdown;
+  if (normalized.includes(note) || EXISTING_ATTRIBUTION_RE.test(normalized)) return markdown;
   const h1Match = normalized.match(/^#[ \t]+[^\n]+\n/);
   if (h1Match) {
     const head = h1Match[0];

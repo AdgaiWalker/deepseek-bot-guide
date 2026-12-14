@@ -99,7 +99,11 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
               tasks, body => resolveArticleLinks(expandKnowledge(body, data), doc.source, sourceRoutes), format);
           nextCache.set(doc.source, {source, title: doc.title, href: doc.permalink, article});
           const streamOrigin = findStreamOriginForDoc(goodloopTreeData, doc.id);
-          const markdown = attachStreamAttributionMarkdown(article.markdown, streamOrigin);
+          const markdown = attachStreamAttributionMarkdown(
+            article.markdown,
+            streamOrigin,
+            context.i18n?.currentLocale ?? 'zh-Hans',
+          );
           return {...doc, key, ...article, markdown, href: `articles/${key.slice(baseUrl.length)}.md`};
         }));
 

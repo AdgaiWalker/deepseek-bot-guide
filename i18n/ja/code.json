@@ -595,5 +595,17 @@
   },
   "无法完整读取本地记录，未导出文件。": {
     "message": "端末の記録をすべて読み取れなかったため、ファイルは書き出されませんでした。"
+  },
+  "about.streams.aria": {
+    "message": "合流するストリーム"
+  },
+  "about.streams.label": {
+    "message": "合流するストリーム"
+  },
+  "about.streams.protocol": {
+    "message": "オープンプロトコル"
+  },
+  "streamOrigin.fromStream": {
+    "message": "ストリーム由来"
   }
 }

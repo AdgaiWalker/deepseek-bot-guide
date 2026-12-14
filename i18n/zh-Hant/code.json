@@ -595,5 +595,17 @@
   },
   "无法完整读取本地记录，未导出文件。": {
     "message": "無法完整讀取本機記錄，未匯出檔案。"
+  },
+  "about.streams.aria": {
+    "message": "匯入水流"
+  },
+  "about.streams.label": {
+    "message": "匯入水流"
+  },
+  "about.streams.protocol": {
+    "message": "開放協議"
+  },
+  "streamOrigin.fromStream": {
+    "message": "來自水流"
   }
 }

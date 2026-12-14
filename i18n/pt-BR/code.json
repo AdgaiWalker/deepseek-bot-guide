@@ -595,5 +595,17 @@
   },
   "无法完整读取本地记录，未导出文件。": {
     "message": "Não foi possível ler todos os registros locais. Nenhum arquivo foi exportado."
+  },
+  "about.streams.aria": {
+    "message": "Fontes conectadas"
+  },
+  "about.streams.label": {
+    "message": "Fontes conectadas"
+  },
+  "about.streams.protocol": {
+    "message": "Protocolo aberto"
+  },
+  "streamOrigin.fromStream": {
+    "message": "Da fonte"
   }
 }

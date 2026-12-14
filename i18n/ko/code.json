@@ -595,5 +595,17 @@
   },
   "无法完整读取本地记录，未导出文件。": {
     "message": "로컬 기록을 모두 읽을 수 없어 파일을 내보내지 않았습니다."
+  },
+  "about.streams.aria": {
+    "message": "합류하는 스트림"
+  },
+  "about.streams.label": {
+    "message": "합류하는 스트림"
+  },
+  "about.streams.protocol": {
+    "message": "오픈 프로토콜"
+  },
+  "streamOrigin.fromStream": {
+    "message": "스트림 출처"
   }
 }

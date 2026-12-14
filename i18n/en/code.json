@@ -595,5 +595,17 @@
   },
   "无法完整读取本地记录，未导出文件。": {
     "message": "Some local records could not be read. No file was exported."
+  },
+  "about.streams.aria": {
+    "message": "Contributing streams"
+  },
+  "about.streams.label": {
+    "message": "Contributing streams"
+  },
+  "about.streams.protocol": {
+    "message": "Open protocol"
+  },
+  "streamOrigin.fromStream": {
+    "message": "From stream"
   }
 }

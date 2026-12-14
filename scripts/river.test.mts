@@ -130,9 +130,11 @@ test('validateGoodloopTree 拒绝格式非法的 page.source 坐标', () => {
   assert.equal(validateGoodloopTree(bad).ok, false);
 });
 
-test('static/_headers 与 vercel.json 为 /.well-known/river.json 配置 UTF-8 与开放 CORS 头', () => {
+test('static/_headers 与 vercel.json 为 /.well-known/river.json、llms.txt 与 articles 提供 UTF-8 与开放 CORS 头', () => {
   const headers = readFileSync(new URL('../static/_headers', import.meta.url), 'utf8');
   assert.match(headers, /\/\.well-known\/river\.json\s*\n\s*Content-Type:\s*application\/json;\s*charset=utf-8\s*\n\s*Access-Control-Allow-Origin:\s*\*/);
+  assert.match(headers, /\/llms\.txt\s*\n\s*Content-Type:\s*text\/plain;\s*charset=utf-8\s*\n\s*Access-Control-Allow-Origin:\s*\*/);
+  assert.match(headers, /\/articles\/\*\s*\n\s*Content-Type:\s*text\/markdown;\s*charset=utf-8\s*\n\s*Access-Control-Allow-Origin:\s*\*/);
 
   const vercel = JSON.parse(
     readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'),
@@ -144,6 +146,48 @@ test('static/_headers 与 vercel.json 为 /.well-known/river.json 配置 UTF-8 �
 
   assert.equal(headerOf('/.well-known/river.json', 'Content-Type'), 'application/json; charset=utf-8');
   assert.equal(headerOf('/.well-known/river.json', 'Access-Control-Allow-Origin'), '*');
+  assert.equal(headerOf('/llms.txt', 'Access-Control-Allow-Origin'), '*');
+  assert.equal(headerOf('/articles/:path*', 'Access-Control-Allow-Origin'), '*');
+  assert.equal(headerOf('/:locale/llms.txt', 'Access-Control-Allow-Origin'), '*');
+  assert.equal(headerOf('/:locale/articles/:path*', 'Access-Control-Allow-Origin'), '*');
+});
+
+test('多语言流署名与 6 个非默认语言包的流界面译文完整且幂等', () => {
+  const expanded: GoodloopTree = structuredClone(goodloopTree);
+  const tools = expanded.children.find(n => n.id === 'tools');
+  assert(tools?.kind === 'section' && tools.pages);
+  tools.pages.push({doc: 'public-guide', source: 'iwalk:public-guide'});
+  tools.pages.push({doc: 'private-guide', source: 'iwalk:private-guide', sourcePublic: false});
+  const pubOrigin = findStreamOriginForDoc(expanded, 'public-guide');
+  const privOrigin = findStreamOriginForDoc(expanded, 'private-guide');
+  assert(pubOrigin && privOrigin);
+
+  const expectedPrefixes: Record<string, string> = {
+    'zh-Hans': '> 来源：',
+    'zh-Hant': '> 來源：',
+    en: '> Source: ',
+    ja: '> 出典：',
+    ko: '> 출처: ',
+    es: '> Fuente: ',
+    'pt-BR': '> Fonte: ',
+  };
+  for (const [locale, prefix] of Object.entries(expectedPrefixes)) {
+    const pubOut = attachStreamAttributionMarkdown('# Title\n\nBody.\n', pubOrigin, locale);
+    assert(pubOut.includes(prefix), `${locale} public attribution missing ${prefix}`);
+    assert.equal(attachStreamAttributionMarkdown(pubOut, pubOrigin, locale), pubOut);
+    const privOut = attachStreamAttributionMarkdown('# Title\n\nBody.\n', privOrigin, locale);
+    assert(privOut.includes(prefix), `${locale} private attribution missing ${prefix}`);
+    assert.equal(attachStreamAttributionMarkdown(privOut, privOrigin, locale), privOut);
+  }
+
+  for (const locale of ['zh-Hant', 'en', 'ja', 'ko', 'es', 'pt-BR']) {
+    const dict = JSON.parse(
+      readFileSync(new URL(`../i18n/${locale}/code.json`, import.meta.url), 'utf8'),
+    ) as Record<string, {message?: string}>;
+    for (const key of ['about.streams.aria', 'about.streams.label', 'about.streams.protocol', 'streamOrigin.fromStream']) {
+      assert(typeof dict[key]?.message === 'string' && dict[key]!.message!.trim().length > 0, `${locale} missing ${key}`);
+    }
+  }
 });
 
 test('属性测试：任意合法 <streamId>:<slug> 坐标在解析、URL 构造与清单投影间保持一致', () => {

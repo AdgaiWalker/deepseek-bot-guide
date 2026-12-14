@@ -4,6 +4,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 import Layout from '@theme/Layout';
 import type {mountPortrait} from '../components/World/portrait';
 import {useGreeting} from '../components/World/useGreeting';
+import {REGISTERED_STREAMS, RIVER_MANIFEST_PATH} from '../domain/river';
 import s from './about.module.css';
 
 const invitation = translate({message: '带个问题来 DIYBOT 探索群聊聊。还没想好从哪儿开始，也没关系。'});
@@ -53,6 +54,17 @@ export default function About() {
           <p>{translate({message: '刚上大学时，我想做一个项目，却不知道怎么写代码。我去找老师，翻教程，试着让 AI 帮我把想法做出来。'})}</p>
           <p>{translate({message: '一路上，我慢慢学会了一种探索的方法。把问题说清楚，动手试一小步，再看结果里藏着什么新问题。'})}</p>
           <p>{translate({message: '我把这些尝试写进了 Goodloop。在群里，我们可以一起拆解问题，试试彼此的办法。'})}</p>
+          <aside className={s.streams} aria-label={translate({id: 'about.streams.aria', message: '汇入水流'})}>
+            <span className={s.streamsLabel}>{translate({id: 'about.streams.label', message: '汇入水流'})}</span>
+            {REGISTERED_STREAMS.map(stream => (
+              <a key={stream.id} href={stream.origin} target="_blank" rel="noopener noreferrer">
+                {stream.name} ↗
+              </a>
+            ))}
+            <a href={`/${RIVER_MANIFEST_PATH}`} target="_blank" rel="noopener noreferrer">
+              {translate({id: 'about.streams.protocol', message: '开放协议'})}
+            </a>
+          </aside>
         </article>
         <figure className={s.contact} aria-label={translate({message: '加入 DIYBOT 微信群'})}>
           <Loop />

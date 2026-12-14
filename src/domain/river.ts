@@ -40,6 +40,7 @@ export interface RiverConfluence {
   source: string;
   streamId: string;
   slug: string;
+  sourcePublic: boolean;
   sourceUrl: string | null;
 }
 
@@ -62,7 +63,9 @@ export interface DocStreamOrigin {
   streamId: string;
   slug: string;
   stream: StreamIdentity;
-  sourceUrl: string;
+  sourcePublic: boolean;
+  sourceUrl: string | null;
+  attributionUrl: string;
 }
 
 /** 已登记汇入 Goodloop 大河的水流（未来新增其他博客支流只需追加一条）。 */
@@ -110,6 +113,7 @@ export function findStreamById(
 interface TreeDocSlot {
   doc: string;
   source?: string;
+  sourcePublic?: boolean;
   groupId: string;
   groupTitle: string;
   groupPath: string[];
@@ -125,6 +129,7 @@ function listTreeDocSlots(tree: GoodloopTree): TreeDocSlot[] {
           slots.push({
             doc: page.doc,
             source: page.source,
+            sourcePublic: page.sourcePublic,
             groupId: group.id,
             groupTitle: group.title,
             groupPath: [node.title, group.title],
@@ -136,6 +141,7 @@ function listTreeDocSlots(tree: GoodloopTree): TreeDocSlot[] {
         slots.push({
           doc: page.doc,
           source: page.source,
+          sourcePublic: page.sourcePublic,
           groupId: node.id,
           groupTitle: node.title,
           groupPath: [node.title],
@@ -157,14 +163,38 @@ export function findStreamOriginForDoc(
   if (!slot?.source || !parsed) return null;
   const stream = findStreamById(parsed.streamId, streams);
   if (!stream) return null;
+  const sourcePublic = slot.sourcePublic !== false;
+  const sourceUrl = sourcePublic ? buildStreamPostUrl(stream, parsed.slug) : null;
   return {
     doc: slot.doc,
     source: slot.source,
     streamId: parsed.streamId,
     slug: parsed.slug,
     stream,
-    sourceUrl: buildStreamPostUrl(stream, parsed.slug),
+    sourcePublic,
+    sourceUrl,
+    attributionUrl: sourceUrl ?? stream.origin,
   };
+}
+
+/** 为水流汇入文档的 Markdown 原文注入主权署名（供 CopyPage 与 AI 读取的 articles/*.md 共用，幂等且不改原生页）。 */
+export function attachStreamAttributionMarkdown(
+  markdown: string,
+  origin: DocStreamOrigin | null,
+): string {
+  if (!origin) return markdown;
+  const note = origin.sourceUrl
+    ? `> 来源：[${origin.stream.name}](${origin.sourceUrl})（水流 \`${origin.source}\`）`
+    : `> 来源：[${origin.stream.name}](${origin.stream.origin})（非公开源稿，授权汇入本手册）`;
+  const normalized = markdown.replace(/\r\n?/g, '\n');
+  if (normalized.includes(note) || /^> 来源：/m.test(normalized)) return markdown;
+  const h1Match = normalized.match(/^#[ \t]+[^\n]+\n/);
+  if (h1Match) {
+    const head = h1Match[0];
+    const rest = normalized.slice(head.length).replace(/^\n+/, '');
+    return rest ? `${head}\n${note}\n\n${rest}` : `${head}\n${note}\n`;
+  }
+  return `${note}\n\n${normalized}`;
 }
 
 /** 确定性地由 goodloop-tree.json 与已发布标题投影出大河公开清单（/.well-known/river.json）。 */
@@ -180,6 +210,7 @@ export function buildRiverManifest(
     const parsed = parseStreamSource(slot.source);
     if (!slot.source || !parsed) continue;
     const stream = findStreamById(parsed.streamId, streams);
+    const sourcePublic = slot.sourcePublic !== false;
     const encodedDoc = slot.doc.split('/').map(encodeURIComponent).join('/');
     confluences.push({
       doc: slot.doc,
@@ -191,7 +222,8 @@ export function buildRiverManifest(
       source: slot.source,
       streamId: parsed.streamId,
       slug: parsed.slug,
-      sourceUrl: stream ? buildStreamPostUrl(stream, parsed.slug) : null,
+      sourcePublic,
+      sourceUrl: stream && sourcePublic ? buildStreamPostUrl(stream, parsed.slug) : null,
     });
   }
   return {

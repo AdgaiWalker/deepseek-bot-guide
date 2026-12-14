@@ -8,7 +8,13 @@ import {teamPreset} from '../../content/knowledge/team-preset.ts';
 import {resolveArticleLinks} from '../../scripts/article-markdown.mts';
 import {prepareTasks} from '../../scripts/prepare-content.mts';
 import {validateGoodloopTree, type GoodloopTree} from '../../src/domain/navigation.ts';
-import {buildRiverManifest, GOODLOOP_RIVER_ORIGIN, RIVER_MANIFEST_PATH} from '../../src/domain/river.ts';
+import {
+  attachStreamAttributionMarkdown,
+  buildRiverManifest,
+  findStreamOriginForDoc,
+  GOODLOOP_RIVER_ORIGIN,
+  RIVER_MANIFEST_PATH,
+} from '../../src/domain/river.ts';
 import {checklistItems} from '../../src/knowledge/checklist.ts';
 import {documentKey, expandKnowledge, knowledgeMarkdown, type KnowledgePluginData, type PublicKnowledge, type SearchRecord} from '../../src/knowledge/public.ts';
 import {publicUpdate} from '../../src/knowledge/updates.ts';
@@ -73,8 +79,13 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       const checklistVersion = createHash('sha256').update(JSON.stringify(canonical)).digest('hex').slice(0, 16);
       const [evidenceJson, desktopJson] = projectReadbacks(harnessText, desktopText, data.entries.log.relationId);
 
+      const treeRaw = JSON.parse(await readFile(join(siteDir, 'content/goodloop-tree.json'), 'utf8')) as unknown;
+      const treeCheck = validateGoodloopTree(treeRaw);
+      if (!treeCheck.ok) throw new Error(`goodloop-tree.json 非法：${treeCheck.errors.join('; ')}`);
+      const goodloopTreeData = treeRaw as GoodloopTree;
+
       const format = context.siteConfig.markdown.format;
-      const nextDependencies = JSON.stringify([tasks, data, format, Array.from(sourceRoutes)]);
+      const nextDependencies = JSON.stringify([tasks, data, format, Array.from(sourceRoutes), goodloopTreeData]);
       const nextCache = new Map<string, CachedArticle>();
       const articles = await Promise.all(documents
         .filter(doc => !doc.draft && doc.source.startsWith('@site/'))
@@ -87,7 +98,9 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
             : await projectArticle(source, doc.title, doc.permalink, doc.source.endsWith('.mdx') ? 'mdx' : 'md',
               tasks, body => resolveArticleLinks(expandKnowledge(body, data), doc.source, sourceRoutes), format);
           nextCache.set(doc.source, {source, title: doc.title, href: doc.permalink, article});
-          return {...doc, key, ...article, href: `articles/${key.slice(baseUrl.length)}.md`};
+          const streamOrigin = findStreamOriginForDoc(goodloopTreeData, doc.id);
+          const markdown = attachStreamAttributionMarkdown(article.markdown, streamOrigin);
+          return {...doc, key, ...article, markdown, href: `articles/${key.slice(baseUrl.length)}.md`};
         }));
 
       const published = articles.filter(doc => !doc.unlisted);
@@ -106,12 +119,9 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       }));
       const riverManifestFile: Record<string, string> = {};
       if (isDefault) {
-        const treeRaw = JSON.parse(await readFile(join(siteDir, 'content/goodloop-tree.json'), 'utf8')) as unknown;
-        const treeCheck = validateGoodloopTree(treeRaw);
-        if (!treeCheck.ok) throw new Error(`goodloop-tree.json 非法：${treeCheck.errors.join('; ')}`);
         const titlesByDoc = new Map(published.map(doc => [doc.id, doc.title]));
         const riverManifest = buildRiverManifest(
-          treeRaw as GoodloopTree,
+          goodloopTreeData,
           titlesByDoc,
           context.siteConfig.url || GOODLOOP_RIVER_ORIGIN,
         );

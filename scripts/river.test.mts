@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import fc from 'fast-check';
 import {
+  attachStreamAttributionMarkdown,
   buildRiverManifest,
   buildStreamPostUrl,
   findStreamOriginForDoc,
@@ -56,6 +57,7 @@ test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单�
       source: 'iwalk:ferry-theory',
       streamId: 'iwalk',
       slug: 'ferry-theory',
+      sourcePublic: true,
       sourceUrl: 'https://www.iwalk.pro/posts/ferry-theory',
     },
     {
@@ -68,6 +70,7 @@ test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单�
       source: 'guest-blog:field/note',
       streamId: 'guest-blog',
       slug: 'field/note',
+      sourcePublic: true,
       sourceUrl: null,
     },
   ]);
@@ -75,10 +78,48 @@ test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单�
   const origin = findStreamOriginForDoc(expanded, 'ferry-theory');
   assert(origin);
   assert.equal(origin.stream.id, 'iwalk');
+  assert.equal(origin.sourcePublic, true);
   assert.equal(origin.sourceUrl, 'https://www.iwalk.pro/posts/ferry-theory');
+  assert.equal(origin.attributionUrl, 'https://www.iwalk.pro/posts/ferry-theory');
   // 原生页面与未登记支流返回 null，保证零 DOM 干扰
   assert.equal(findStreamOriginForDoc(expanded, 'first-task'), null);
   assert.equal(findStreamOriginForDoc(expanded, 'tributary-note'), null);
+});
+
+test('sourcePublic=false 避免 404 死链，且 Markdown 署名注入幂等不改动原生页', () => {
+  const expanded: GoodloopTree = structuredClone(goodloopTree);
+  const tools = expanded.children.find(n => n.id === 'tools');
+  assert(tools?.kind === 'section' && tools.pages);
+  tools.pages.push({doc: 'private-guide', source: 'iwalk:private-guide', sourcePublic: false});
+  assert.equal(validateGoodloopTree(expanded).ok, true);
+
+  const origin = findStreamOriginForDoc(expanded, 'private-guide');
+  assert(origin);
+  assert.equal(origin.sourcePublic, false);
+  assert.equal(origin.sourceUrl, null);
+  assert.equal(origin.attributionUrl, 'https://www.iwalk.pro');
+
+  const manifest = buildRiverManifest(expanded, new Map([['private-guide', '私密指南']]));
+  const entry = manifest.confluences.find(c => c.doc === 'private-guide');
+  assert(entry);
+  assert.equal(entry.sourcePublic, false);
+  assert.equal(entry.sourceUrl, null);
+
+  // 原生文档零改动
+  const nativeMd = '# 首课\n\n正文内容。\n';
+  assert.equal(attachStreamAttributionMarkdown(nativeMd, null), nativeMd);
+
+  // 私密源稿注入站点首页署名且幂等
+  const attributed = attachStreamAttributionMarkdown('# 私密指南\n\n正文内容。\n', origin);
+  assert.match(attributed, /^# 私密指南\n\n> 来源：\[Walker · Dora\]\(https:\/\/www\.iwalk\.pro\)（非公开源稿，授权汇入本手册）\n\n正文内容。\n$/);
+  assert.equal(attachStreamAttributionMarkdown(attributed, origin), attributed);
+
+  // 非布尔 sourcePublic 必须被拦截
+  const bad = structuredClone(expanded);
+  const badTools = bad.children.find(n => n.id === 'tools');
+  assert(badTools?.kind === 'section' && badTools.pages);
+  (badTools.pages[0] as Record<string, unknown>).sourcePublic = 'false';
+  assert.equal(validateGoodloopTree(bad).ok, false);
 });
 
 test('validateGoodloopTree 拒绝格式非法的 page.source 坐标', () => {

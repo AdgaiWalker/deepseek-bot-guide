@@ -9,7 +9,11 @@ function navigationSchema() {
   const common = {id: name, title: name};
   const route = v.pipe(name, v.regex(/^\/[\w-]+(?:\/[\w-]+)*$/));
   const source = v.pipe(name, v.regex(streamSourcePattern, 'source 必须是 <streamId>:<slug> 坐标'));
-  const page = v.object({doc: v.pipe(name, v.regex(/^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i)), source: v.optional(source)});
+  const page = v.object({
+    doc: v.pipe(name, v.regex(/^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i)),
+    source: v.optional(source),
+    sourcePublic: v.optional(v.boolean()),
+  });
   const pages = v.pipe(v.array(page), v.nonEmpty());
   const group = v.object({...common, kind: v.literal('group'), pages});
   const section = v.pipe(v.object({

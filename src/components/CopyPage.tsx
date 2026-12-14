@@ -28,7 +28,7 @@ export default function CopyPage({children}: {children: ReactNode}) {
       </div>
       {streamOrigin ? (
         <p className={styles.streamOrigin}>
-          <a href={streamOrigin.sourceUrl} target="_blank" rel="noopener noreferrer">
+          <a href={streamOrigin.attributionUrl} target="_blank" rel="noopener noreferrer">
             {translate({id: 'streamOrigin.fromStream', message: '来自水流'})} · {streamOrigin.stream.name} ↗
           </a>
         </p>

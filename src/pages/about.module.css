@@ -44,6 +44,27 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
+.streams {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin-top: 1.75rem;
+  padding-top: 1.1rem;
+  border-top: var(--gl-line);
+  font-size: 0.9rem;
+  color: var(--gl-muted);
+}
+.streamsLabel {font-weight: 500;}
+.streams a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--gl-muted);
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+  text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
+}
+.streams a:hover {color: var(--ifm-link-color); text-decoration-color: currentColor;}
 .intro p {
   font-size: clamp(1.1rem, 1.42vw, 1.35rem);
   line-height: 1.65;
@@ -114,4 +135,5 @@
   .loop {width: 8.25rem; top: -0.6rem;}
   .code {width: 180px; margin-bottom: 1rem;}
   .save {margin-top: 0.25rem;}
+  .streams a {min-height: 44px;}
 }

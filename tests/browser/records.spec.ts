@@ -151,15 +151,28 @@ test('导出遇到读取故障先告知用户，恢复访问后可重新下载�
 test('离线点击偏好与本地记录不崩溃，且偏好与搜索对话框不能同时叠层打开', async ({page, context}) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  const searchDialog = page.getByRole('dialog', {name: '搜索全站内容'});
+  const searchInput = page.getByRole('combobox', {name: '搜索全站内容'});
+  await page.clock.setFixedTime(new Date(2026, 11, 13, 12));
+  await page.goto('/');
+  await page.waitForSelector('html[data-has-hydrated=true]');
+  const searchTrigger = page.locator('.navbar button[aria-keyshortcuts]').first();
+  await page.keyboard.press('Control+k');
+  await expect(searchDialog).toHaveCount(1);
+  await searchDialog.getByRole('button', {name: '偏好与本地记录'}).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(searchDialog).toHaveCount(0);
+  await expect(page.getByRole('heading', {name: '偏好与本地记录'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(searchTrigger).toBeFocused();
   await page.goto('/start/first-task');
   await page.waitForSelector('html[data-has-hydrated=true]');
   await page.route('**/*.js', route => route.abort());
   await context.setOffline(true);
   try {
-    const preferences = page.getByRole('button', {name: '偏好与本地记录'});
-    const searchDialog = page.getByRole('dialog', {name: '搜索全站内容'});
-    const searchInput = page.getByRole('combobox', {name: '搜索全站内容'});
-    await preferences.click();
+    const footerPreferences = page.locator('.footer__preferences');
+    await footerPreferences.click();
     await expect(page.locator('dialog[open]')).toHaveCount(1);
     await expect(page.getByRole('heading', {name: '偏好与本地记录'})).toBeVisible();
     // Search shortcut must not stack a second modal over Preferences
@@ -169,15 +182,19 @@ test('离线点击偏好与本地记录不崩溃，且偏好与搜索对话框�
     await expect(searchInput).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog[open]')).toHaveCount(0);
-    await expect(preferences).toBeFocused();
+    await expect(footerPreferences).toBeFocused();
     // Opening Preferences while Search is open must not stack two modals either
     await page.keyboard.press('Control+k');
     await expect(page.locator('dialog[open]')).toHaveCount(1);
     await expect(searchDialog).toHaveCount(1);
     await expect(searchInput).toBeVisible();
-    await preferences.evaluate((el: HTMLButtonElement) => el.click());
+    await footerPreferences.evaluate((el: HTMLButtonElement) => el.click());
     await expect(page.locator('dialog[open]')).toHaveCount(1);
     await expect(page.getByRole('heading', {name: '偏好与本地记录'})).toHaveCount(0);
+    await searchDialog.getByRole('button', {name: '偏好与本地记录'}).click();
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(searchDialog).toHaveCount(0);
+    await expect(page.getByRole('heading', {name: '偏好与本地记录'})).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog[open]')).toHaveCount(0);
   } finally {

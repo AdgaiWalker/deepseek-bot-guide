@@ -8,6 +8,11 @@ import {buildNavbarFromTree, goodloopTree} from './src/goodloop-tree.ts';
 
 const baseUrl = '/';
 const navbar = buildNavbarFromTree(goodloopTree);
+const localeDropdown = {type: 'localeDropdown', position: 'right'} as const;
+const githubIndex = navbar.items.findIndex(item => 'className' in item && item.className === 'header-github-link');
+const navbarItems = githubIndex >= 0
+  ? [...navbar.items.slice(0, githubIndex), localeDropdown, ...navbar.items.slice(githubIndex)]
+  : [...navbar.items, localeDropdown];
 firstLesson();
 const logo = 'img/goodloop.svg';
 
@@ -48,7 +53,7 @@ const config: Config = {
     navbar: {
       title: navbar.title,
       logo: {src: logo, alt: ''},
-      items: [...navbar.items, {type: 'localeDropdown', position: 'right'}],
+      items: navbarItems,
     },
     footer: {
       copyright: `<a href="${baseUrl}llms.txt">给 AI 的站点索引</a>`,

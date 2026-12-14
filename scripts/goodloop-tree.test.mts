@@ -110,6 +110,10 @@ test('关于在顶栏日志之后，独立页面不混入教学文章和侧栏',
   assert(log >= 0);
   assert.equal(targets[log + 1], '/about');
   assert.equal(targets.filter(target => target === '/about').length, 1);
+  const aboutItem = nav.items.find(item => typeof item === 'object' && item && 'to' in item && item.to === '/about');
+  assert.equal(aboutItem && 'className' in aboutItem ? aboutItem.className : undefined, 'navbar-page-link');
+  const logItem = nav.items.find(item => typeof item === 'object' && item && 'to' in item && item.to === '/start/log');
+  assert.equal(logItem && 'className' in logItem ? logItem.className : undefined, undefined);
   assert.equal(validateGoodloopTree(goodloopTree).docs.includes('about'), false);
   assert(!('about' in buildSidebarsFromTree(goodloopTree)));
   for (const route of ['//redirect.invalid', 'https://example.org', '/']) {

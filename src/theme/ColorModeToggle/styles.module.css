@@ -1,16 +1,18 @@
-.controls {display: flex; align-items: center; gap: 0.2rem;}
+.controls {display: flex; align-items: center;}
 .action, .knob {display: grid; place-items: center;}
 .action {
   padding: 0;
   background: transparent;
   color: var(--ifm-color-content);
   width: 44px;
-  height: 44px;
+  height: 38px;
   cursor: pointer;
   border: 0;
-  border-radius: 0.6rem;
+  border-radius: 0.55rem;
 }
-.action:last-of-type:hover {background: var(--gl-surface);}
+@media (max-width: 996px) {
+  .action {width: 44px; height: 44px;}
+}
 .track {
   display: block;
   width: 42px;

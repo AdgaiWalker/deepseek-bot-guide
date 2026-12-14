@@ -35,6 +35,21 @@ function download(data: Backup) {
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+type PreferencesOpener = (trigger?: HTMLElement | null) => void;
+let preferencesOpener: PreferencesOpener | undefined;
+
+export function bindPreferencesHost(opener: PreferencesOpener) {
+  preferencesOpener = opener;
+  return () => {
+    if (preferencesOpener === opener) preferencesOpener = undefined;
+  };
+}
+
+export function openPreferences(trigger?: HTMLElement | null) {
+  if (typeof document !== 'undefined' && document.querySelector('dialog[open]')) return;
+  preferencesOpener?.(trigger);
+}
+
 export default function Preferences({theme, changeTheme, onClose}: {
   theme: Toggle['value']; changeTheme: Toggle['onChange']; onClose: () => void;
 }) {

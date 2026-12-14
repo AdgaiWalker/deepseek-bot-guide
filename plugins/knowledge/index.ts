@@ -13,7 +13,11 @@ import {
   buildRiverManifest,
   findStreamOriginForDoc,
   GOODLOOP_RIVER_ORIGIN,
+  REGISTERED_STREAMS,
   RIVER_MANIFEST_PATH,
+  validateStreamsRegistry,
+  type RiverLocaleMeta,
+  type StreamIdentity,
 } from '../../src/domain/river.ts';
 import {checklistItems} from '../../src/knowledge/checklist.ts';
 import {documentKey, expandKnowledge, knowledgeMarkdown, type KnowledgePluginData, type PublicKnowledge, type SearchRecord} from '../../src/knowledge/public.ts';
@@ -49,6 +53,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
         join(contentDir, '*.md'),
         join(contentDir, 'llms.txt'),
         join(siteDir, 'content/goodloop-tree.json'),
+        join(siteDir, 'content/streams.json'),
         join(siteDir, 'content/knowledge/**/*.ts'),
         readback,
         desktopReadback,
@@ -84,8 +89,18 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       if (!treeCheck.ok) throw new Error(`goodloop-tree.json 非法：${treeCheck.errors.join('; ')}`);
       const goodloopTreeData = treeRaw as GoodloopTree;
 
+      let registeredStreams: readonly StreamIdentity[] = REGISTERED_STREAMS;
+      try {
+        const streamsRaw = JSON.parse(await readFile(join(siteDir, 'content/streams.json'), 'utf8')) as unknown;
+        const streamsCheck = validateStreamsRegistry(streamsRaw);
+        if (!streamsCheck.ok) throw new Error(`streams.json 非法：${streamsCheck.errors.join('; ')}`);
+        registeredStreams = streamsCheck.registry.streams;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+
       const format = context.siteConfig.markdown.format;
-      const nextDependencies = JSON.stringify([tasks, data, format, Array.from(sourceRoutes), goodloopTreeData]);
+      const nextDependencies = JSON.stringify([tasks, data, format, Array.from(sourceRoutes), goodloopTreeData, registeredStreams]);
       const nextCache = new Map<string, CachedArticle>();
       const articles = await Promise.all(documents
         .filter(doc => !doc.draft && doc.source.startsWith('@site/'))
@@ -98,7 +113,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
             : await projectArticle(source, doc.title, doc.permalink, doc.source.endsWith('.mdx') ? 'mdx' : 'md',
               tasks, body => resolveArticleLinks(expandKnowledge(body, data), doc.source, sourceRoutes), format);
           nextCache.set(doc.source, {source, title: doc.title, href: doc.permalink, article});
-          const streamOrigin = findStreamOriginForDoc(goodloopTreeData, doc.id);
+          const streamOrigin = findStreamOriginForDoc(goodloopTreeData, doc.id, registeredStreams);
           const markdown = attachStreamAttributionMarkdown(
             article.markdown,
             streamOrigin,
@@ -124,10 +139,50 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       const riverManifestFile: Record<string, string> = {};
       if (isDefault) {
         const titlesByDoc = new Map(published.map(doc => [doc.id, doc.title]));
+        const riverOrigin = (context.siteConfig.url || GOODLOOP_RIVER_ORIGIN).replace(/\/+$/, '');
+        const localesMeta: Record<string, RiverLocaleMeta> = {};
+        const nonDefaultLocales = (context.i18n?.locales ?? []).filter(l => l !== context.i18n?.defaultLocale);
+        for (const loc of nonDefaultLocales) {
+          const groupTitles: Record<string, string> = {};
+          try {
+            const currentJson = JSON.parse(
+              await readFile(join(siteDir, 'i18n', loc, 'docusaurus-plugin-content-docs/current.json'), 'utf8'),
+            ) as Record<string, {message?: string}>;
+            for (const node of goodloopTreeData.children) {
+              if (node.kind !== 'section') continue;
+              if (node.children) {
+                for (const g of node.children) {
+                  const msg = currentJson[`sidebar.guide.category.${g.title}`]?.message;
+                  if (msg) groupTitles[g.id] = msg;
+                }
+              }
+            }
+          } catch {
+            // Optional locale docs labels
+          }
+          try {
+            const navbarJson = JSON.parse(
+              await readFile(join(siteDir, 'i18n', loc, 'docusaurus-theme-classic/navbar.json'), 'utf8'),
+            ) as Record<string, {message?: string}>;
+            for (const node of goodloopTreeData.children) {
+              if (node.kind !== 'section') continue;
+              const msg = navbarJson[`item.label.${node.title}`]?.message;
+              if (msg) groupTitles[node.id] = msg;
+            }
+          } catch {
+            // Optional locale navbar labels
+          }
+          localesMeta[loc] = {
+            docBaseUrl: `${riverOrigin}/${loc}/start`,
+            ...(Object.keys(groupTitles).length ? {groupTitles} : {}),
+          };
+        }
         const riverManifest = buildRiverManifest(
           goodloopTreeData,
           titlesByDoc,
-          context.siteConfig.url || GOODLOOP_RIVER_ORIGIN,
+          riverOrigin,
+          registeredStreams,
+          {locales: localesMeta},
         );
         riverManifestFile[RIVER_MANIFEST_PATH] = JSON.stringify(riverManifest, null, 2) + '\n';
       }

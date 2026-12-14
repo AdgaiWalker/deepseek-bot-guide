@@ -1,0 +1,14 @@
+name = "goodloop-studio-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+GITHUB_REPO_OWNER = "AdgaiWalker"
+GITHUB_REPO_NAME = "deepseek-bot-guide"
+GITHUB_BRANCH = "main"
+STUDIO_ORIGIN = "https://studio.goodloop.si"
+
+# Secrets to configure via `wrangler secret put`:
+# - GITHUB_CLIENT_ID
+# - GITHUB_CLIENT_SECRET
+# - SESSION_SECRET (min 32 chars random hex/base64)

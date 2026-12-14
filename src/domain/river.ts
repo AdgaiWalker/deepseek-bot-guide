@@ -3,6 +3,7 @@
  * 个人博客是水流（Stream，如 Walker · iwalk.pro 及未来其他支流），Goodloop 是汇聚大河（River）。
  * 纯领域模块：零 IO、零框架依赖，严格遵守 architecture.test.mts 模块边界。
  */
+import * as v from 'valibot';
 import {docBase, streamSourcePattern, type GoodloopTree} from './navigation.ts';
 
 export const STREAM_RIVER_CONTRACT_VERSION = 'stream-river/v1' as const;
@@ -10,6 +11,9 @@ export const RIVER_MANIFEST_PATH = '.well-known/river.json' as const;
 export const GOODLOOP_RIVER_ID = 'goodloop' as const;
 export const GOODLOOP_RIVER_NAME = 'Goodloop' as const;
 export const GOODLOOP_RIVER_ORIGIN = 'https://goodloop.si' as const;
+export const GOODLOOP_STUDIO_ORIGIN = 'https://studio.goodloop.si' as const;
+
+export type StreamContentFormat = 'portable-markdown/v1' | 'gfm' | 'html';
 
 export interface StreamIdentity {
   id: string;
@@ -19,6 +23,19 @@ export interface StreamIdentity {
   postUrlTemplate: string;
   feedUrl?: string;
   llmsUrl?: string;
+  defaultFormat?: StreamContentFormat;
+  trustLevel?: 'reviewed' | 'trusted';
+  addedAt?: string;
+}
+
+export interface StreamsRegistry {
+  version: 1;
+  streams: StreamIdentity[];
+}
+
+export interface RiverLocaleMeta {
+  docBaseUrl: string;
+  groupTitles?: Record<string, string>;
 }
 
 export interface RiverIdentity {
@@ -28,6 +45,9 @@ export interface RiverIdentity {
   manifestUrl: string;
   docBase: string;
   llmsUrl: string;
+  studioUrl?: string;
+  embedUrl?: string;
+  locales?: Record<string, RiverLocaleMeta>;
 }
 
 export interface RiverConfluence {
@@ -68,7 +88,7 @@ export interface DocStreamOrigin {
   attributionUrl: string;
 }
 
-/** 已登记汇入 Goodloop 大河的水流（未来新增其他博客支流只需追加一条）。 */
+/** 已登记汇入 Goodloop 大河的默认水流（数据真相源为 content/streams.json，此处为纯领域兜底）。 */
 export const REGISTERED_STREAMS: readonly StreamIdentity[] = [
   {
     id: 'iwalk',
@@ -78,8 +98,46 @@ export const REGISTERED_STREAMS: readonly StreamIdentity[] = [
     postUrlTemplate: 'https://www.iwalk.pro/posts/{slug}',
     feedUrl: 'https://www.iwalk.pro/feed.json',
     llmsUrl: 'https://www.iwalk.pro/llms.txt',
+    defaultFormat: 'portable-markdown/v1',
+    trustLevel: 'reviewed',
+    addedAt: '2026-12-14',
   },
 ];
+
+const httpsUrlSchema = v.pipe(v.string(), v.url(), v.regex(/^https:\/\//));
+const streamIdentitySchema = v.object({
+  id: v.pipe(v.string(), v.regex(/^[a-z][a-z0-9-]{1,31}$/)),
+  name: v.pipe(v.string(), v.nonEmpty()),
+  origin: httpsUrlSchema,
+  manifestUrl: httpsUrlSchema,
+  postUrlTemplate: httpsUrlSchema,
+  feedUrl: v.optional(httpsUrlSchema),
+  llmsUrl: v.optional(httpsUrlSchema),
+  defaultFormat: v.optional(v.picklist(['portable-markdown/v1', 'gfm', 'html'])),
+  trustLevel: v.optional(v.picklist(['reviewed', 'trusted'])),
+  addedAt: v.optional(v.pipe(v.string(), v.nonEmpty())),
+});
+const streamsRegistrySchema = v.object({
+  version: v.literal(1),
+  streams: v.array(streamIdentitySchema),
+});
+
+export function validateStreamsRegistry(
+  input: unknown,
+): {ok: true; registry: StreamsRegistry; errors: string[]} | {ok: false; registry?: undefined; errors: string[]} {
+  const res = v.safeParse(streamsRegistrySchema, input);
+  if (!res.success) {
+    return {ok: false, errors: res.issues.map(i => `${v.getDotPath(i)}: ${i.message}`)};
+  }
+  const seen = new Set<string>();
+  const errors: string[] = [];
+  for (const s of res.output.streams) {
+    if (seen.has(s.id)) errors.push(`存在重复水流 id：${s.id}`);
+    seen.add(s.id);
+  }
+  if (errors.length) return {ok: false, errors};
+  return {ok: true, registry: res.output, errors: []};
+}
 
 export function parseStreamSource(source?: string | null): ParsedStreamSource | null {
   if (typeof source !== 'string') return null;
@@ -241,6 +299,11 @@ export function buildRiverManifest(
   titlesByDoc: ReadonlyMap<string, string>,
   origin: string = GOODLOOP_RIVER_ORIGIN,
   streams: readonly StreamIdentity[] = REGISTERED_STREAMS,
+  options?: {
+    studioUrl?: string;
+    embedUrl?: string;
+    locales?: Record<string, RiverLocaleMeta>;
+  },
 ): RiverManifest {
   const cleanOrigin = origin.replace(/\/+$/, '');
   const confluences: RiverConfluence[] = [];
@@ -264,6 +327,9 @@ export function buildRiverManifest(
       sourceUrl: stream && sourcePublic ? buildStreamPostUrl(stream, parsed.slug) : null,
     });
   }
+  const defaultStudio = cleanOrigin === GOODLOOP_RIVER_ORIGIN ? GOODLOOP_STUDIO_ORIGIN : undefined;
+  const studioUrl = options?.studioUrl ?? defaultStudio;
+  const embedUrl = options?.embedUrl ?? (studioUrl ? `${studioUrl.replace(/\/+$/, '')}/embed` : undefined);
   return {
     contract: STREAM_RIVER_CONTRACT_VERSION,
     role: 'river',
@@ -274,6 +340,9 @@ export function buildRiverManifest(
       manifestUrl: `${cleanOrigin}/${RIVER_MANIFEST_PATH}`,
       docBase,
       llmsUrl: `${cleanOrigin}/llms.txt`,
+      ...(studioUrl ? {studioUrl} : {}),
+      ...(embedUrl ? {embedUrl} : {}),
+      ...(options?.locales && Object.keys(options.locales).length ? {locales: options.locales} : {}),
     },
     streams: streams.map(s => ({...s})),
     confluences,

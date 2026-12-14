@@ -18,7 +18,9 @@ function assertTree(tree: GoodloopTree) {
 export function buildSidebarsFromTree(tree: GoodloopTree): BuiltGoodloopSidebars {
   assertTree(tree);
   const sidebars: BuiltGoodloopSidebars = {
-    guide: handbookGroups(tree).map(g => ({type: 'category', label: g.title, items: g.pages.map(r => r.doc)})),
+    guide: handbookGroups(tree)
+      .filter(g => g.pages.length > 0)
+      .map(g => ({type: 'category', label: g.title, items: g.pages.map(r => r.doc)})),
   };
   for (const node of tree.children) {
     if (node.kind === 'section' && node.pages && node.pages.length > 1)
@@ -38,9 +40,18 @@ export function buildNavbarFromTree(tree: GoodloopTree) {
     if (node.kind === 'home') title = label;
     else if (node.kind === 'page') items.push({...right, label, to: node.route, className: 'navbar-page-link'});
     else if (node.kind === 'section') {
-      items.push(node.children
-        ? {...right, label, items: node.children.map(g => ({label: g.title, to: first(g.pages), className: 'handbook-entry'}))}
-        : {...right, label, to: first(node.pages!)});
+      if (node.children) {
+        const nonEmptyGroups = node.children.filter(g => g.pages.length > 0);
+        if (nonEmptyGroups.length > 0) {
+          items.push({
+            ...right,
+            label,
+            items: nonEmptyGroups.map(g => ({label: g.title, to: first(g.pages), className: 'handbook-entry'})),
+          });
+        }
+      } else if (node.pages && node.pages.length > 0) {
+        items.push({...right, label, to: first(node.pages)});
+      }
     } else {
       items.push(node.id === 'github'
         ? {...right, href: node.href, className: 'header-github-link', 'aria-label': `${label} 源码`}

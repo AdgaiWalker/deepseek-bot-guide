@@ -5,6 +5,7 @@ import {Check, Copy} from 'lucide-react';
 import pages from '@generated/diybot-knowledge/default/articles.json';
 import {findStreamOriginForDoc} from '../domain/river';
 import {goodloopTree} from '../handbook-navigation';
+import {registeredStreams} from '../stream-registry';
 import {clipboardMarkdown, documentKey} from '../knowledge/public';
 import {CopyFallback, useCopy} from './useCopy';
 import styles from './taskTools.module.css';
@@ -12,7 +13,7 @@ import styles from './taskTools.module.css';
 export default function CopyPage({children}: {children: ReactNode}) {
   const {id, permalink} = useDoc().metadata;
   const page = documentKey(permalink);
-  const streamOrigin = findStreamOriginForDoc(goodloopTree, id);
+  const streamOrigin = findStreamOriginForDoc(goodloopTree, id, registeredStreams);
   const state = useCopy(() => clipboardMarkdown(pages[page], window.location.origin));
   const copied = state.status === 'copied';
   const Icon = copied ? Check : Copy;

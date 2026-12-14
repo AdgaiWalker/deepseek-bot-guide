@@ -4,7 +4,8 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 import Layout from '@theme/Layout';
 import type {mountPortrait} from '../components/World/portrait';
 import {useGreeting} from '../components/World/useGreeting';
-import {REGISTERED_STREAMS, RIVER_MANIFEST_PATH} from '../domain/river';
+import {RIVER_MANIFEST_PATH} from '../domain/river';
+import {registeredStreams} from '../stream-registry';
 import s from './about.module.css';
 
 const invitation = translate({message: '带个问题来 DIYBOT 探索群聊聊。还没想好从哪儿开始，也没关系。'});
@@ -56,7 +57,7 @@ export default function About() {
           <p>{translate({message: '我把这些尝试写进了 Goodloop。在群里，我们可以一起拆解问题，试试彼此的办法。'})}</p>
           <aside className={s.streams} aria-label={translate({id: 'about.streams.aria', message: '汇入水流'})}>
             <span className={s.streamsLabel}>{translate({id: 'about.streams.label', message: '汇入水流'})}</span>
-            {REGISTERED_STREAMS.map(stream => (
+            {registeredStreams.map(stream => (
               <a key={stream.id} href={stream.origin} target="_blank" rel="noopener noreferrer">
                 {stream.name} ↗
               </a>

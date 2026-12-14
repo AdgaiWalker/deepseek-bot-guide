@@ -1,4 +1,4 @@
-/node_modules/
+node_modules/
 /build/
 /.docusaurus/
 /docs/.vitepress/
@@ -7,3 +7,6 @@
 /src/generated/
 /test-results/
 /playwright-report/
+studio/dist/
+dist/
+.wrangler/

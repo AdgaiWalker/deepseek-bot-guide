@@ -1,0 +1,364 @@
+import type {StreamsRegistry} from '@stream-river/core';
+
+export interface DocSummary {
+  docId: string;
+  ext: '.md' | '.mdx';
+  title: string;
+  hasMdxComponents: boolean;
+}
+
+export interface RepoStateSnapshot {
+  headSha: string;
+  tree: Record<string, unknown>;
+  streams: StreamsRegistry;
+  docs: DocSummary[];
+  recentRuns: Array<{
+    id: string;
+    name: string;
+    status: string;
+    conclusion: string | null;
+    htmlUrl: string;
+    createdAt: string;
+  }>;
+}
+
+export interface RepoDocDetail {
+  docId: string;
+  ext: '.md' | '.mdx';
+  raw: string;
+  sha: string;
+  hasMdxComponents: boolean;
+}
+
+export interface AtomicMutationFiles {
+  upsert: Array<{path: string; content: string}>;
+  remove?: string[];
+  message: string;
+  prTitle?: string;
+  prBody?: string;
+}
+
+export interface MutationResult {
+  mode: 'commit' | 'pr';
+  commitSha?: string;
+  prUrl?: string;
+  checksUrl: string;
+}
+
+export interface RepoGateway {
+  getUserAndPermissions(accessToken: string): Promise<{login: string; avatarUrl: string; canPush: boolean}>;
+  getRepoState(accessToken: string): Promise<RepoStateSnapshot>;
+  getDoc(accessToken: string, docId: string): Promise<RepoDocDetail | null>;
+  commitOrPr(
+    accessToken: string,
+    canPush: boolean,
+    userLogin: string,
+    plan: AtomicMutationFiles,
+  ): Promise<MutationResult>;
+}
+
+export interface GitHubGatewayConfig {
+  owner: string;
+  repo: string;
+  branch: string;
+  apiBase?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export function detectHasMdxComponents(raw: string, ext: '.md' | '.mdx'): boolean {
+  if (ext !== '.mdx') return false;
+  return /^\s*import\s+.+\s+from\s+/m.test(raw) || /<[A-Z][A-Za-z0-9]*(?:\s|\/?>)/.test(raw);
+}
+
+export function extractSimpleDocTitle(raw: string, fallback: string): string {
+  const fmTitle = raw.match(/^---[\s\S]*?^title:\s*["']?([^"'\n]+)["']?\s*$/m);
+  if (fmTitle?.[1]?.trim()) return fmTitle[1].trim();
+  const h1 = raw.match(/^#[ \t]+(.+?)[ \t]*$/m);
+  if (h1?.[1]?.trim()) return h1[1].trim();
+  return fallback;
+}
+
+function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]!);
+  return btoa(bin);
+}
+
+function decodeUtf8Base64(b64: string): string {
+  const clean = b64.replace(/\s+/g, '');
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export class GitHubRepoGateway implements RepoGateway {
+  private readonly apiBase: string;
+  private readonly fetcher: typeof fetch;
+  private readonly owner: string;
+  private readonly repo: string;
+  private readonly branch: string;
+
+  constructor(cfg: GitHubGatewayConfig) {
+    this.owner = cfg.owner;
+    this.repo = cfg.repo;
+    this.branch = cfg.branch;
+    this.apiBase = (cfg.apiBase ?? 'https://api.github.com').replace(/\/+$/, '');
+    this.fetcher = cfg.fetchImpl ?? fetch;
+  }
+
+  private async gh<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+    const res = await this.fetcher(`${this.apiBase}${path}`, {
+      ...init,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'GoodloopStudioWorker/1.0',
+        ...(init?.body ? {'Content-Type': 'application/json'} : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      const err = new Error(`GitHub API ${res.status} ${path}: ${body.slice(0, 200)}`) as Error & {status?: number};
+      err.status = res.status;
+      throw err;
+    }
+    return (await res.json()) as T;
+  }
+
+  async getUserAndPermissions(accessToken: string) {
+    const [user, repoInfo] = await Promise.all([
+      this.gh<{login: string; avatar_url?: string}>(accessToken, '/user'),
+      this.gh<{permissions?: {push?: boolean}}>(accessToken, `/repos/${this.owner}/${this.repo}`),
+    ]);
+    return {
+      login: user.login,
+      avatarUrl: user.avatar_url ?? '',
+      canPush: Boolean(repoInfo.permissions?.push),
+    };
+  }
+
+  async getRepoState(accessToken: string): Promise<RepoStateSnapshot> {
+    const ref = await this.gh<{object: {sha: string}}>(
+      accessToken,
+      `/repos/${this.owner}/${this.repo}/git/ref/heads/${encodeURIComponent(this.branch)}`,
+    );
+    const headSha = ref.object.sha;
+
+    const [treeRes, treeJsonRes, streamsJsonRes, runsRes] = await Promise.all([
+      this.gh<{tree: Array<{path: string; type: string; sha: string}>}>(
+        accessToken,
+        `/repos/${this.owner}/${this.repo}/git/trees/${headSha}?recursive=1`,
+      ),
+      this.gh<{content: string}>(
+        accessToken,
+        `/repos/${this.owner}/${this.repo}/contents/content/goodloop-tree.json?ref=${headSha}`,
+      ),
+      this.gh<{content: string}>(
+        accessToken,
+        `/repos/${this.owner}/${this.repo}/contents/content/streams.json?ref=${headSha}`,
+      ),
+      this.gh<{workflow_runs?: Array<{id: number; name: string; status: string; conclusion: string | null; html_url: string; created_at: string}>}>(
+        accessToken,
+        `/repos/${this.owner}/${this.repo}/actions/runs?per_page=5`,
+      ).catch(() => ({workflow_runs: []})),
+    ]);
+
+    const tree = JSON.parse(decodeUtf8Base64(treeJsonRes.content)) as Record<string, unknown>;
+    const streams = JSON.parse(decodeUtf8Base64(streamsJsonRes.content)) as StreamsRegistry;
+
+    const docEntries = treeRes.tree.filter(
+      e => e.type === 'blob' && /^docs\/.+\.mdx?$/.test(e.path),
+    );
+    const docs: DocSummary[] = await Promise.all(
+      docEntries.map(async entry => {
+        const ext = entry.path.endsWith('.mdx') ? '.mdx' : '.md';
+        const docId = entry.path.slice('docs/'.length, -ext.length);
+        const blob = await this.gh<{content: string}>(
+          accessToken,
+          `/repos/${this.owner}/${this.repo}/git/blobs/${entry.sha}`,
+        );
+        const raw = decodeUtf8Base64(blob.content);
+        return {
+          docId,
+          ext,
+          title: extractSimpleDocTitle(raw, docId),
+          hasMdxComponents: detectHasMdxComponents(raw, ext),
+        };
+      }),
+    );
+
+    const recentRuns = (runsRes.workflow_runs ?? []).map(r => ({
+      id: String(r.id),
+      name: r.name,
+      status: r.status,
+      conclusion: r.conclusion,
+      htmlUrl: r.html_url,
+      createdAt: r.created_at,
+    }));
+
+    return {headSha, tree, streams, docs, recentRuns};
+  }
+
+  async getDoc(accessToken: string, docId: string): Promise<RepoDocDetail | null> {
+    for (const ext of ['.mdx', '.md'] as const) {
+      try {
+        const file = await this.gh<{content: string; sha: string}>(
+          accessToken,
+          `/repos/${this.owner}/${this.repo}/contents/docs/${docId}${ext}?ref=${encodeURIComponent(this.branch)}`,
+        );
+        const raw = decodeUtf8Base64(file.content);
+        return {
+          docId,
+          ext,
+          raw,
+          sha: file.sha,
+          hasMdxComponents: detectHasMdxComponents(raw, ext),
+        };
+      } catch (err) {
+        if ((err as {status?: number}).status === 404) continue;
+        throw err;
+      }
+    }
+    return null;
+  }
+
+  private async atomicCommitOnOwnerRepo(
+    token: string,
+    targetOwner: string,
+    targetRepo: string,
+    targetBranch: string,
+    plan: AtomicMutationFiles,
+    createBranchFromSha?: string,
+  ): Promise<string> {
+    const baseSha =
+      createBranchFromSha ??
+      (
+        await this.gh<{object: {sha: string}}>(
+          token,
+          `/repos/${targetOwner}/${targetRepo}/git/ref/heads/${encodeURIComponent(targetBranch)}`,
+        )
+      ).object.sha;
+
+    const baseCommit = await this.gh<{tree: {sha: string}}>(
+      token,
+      `/repos/${targetOwner}/${targetRepo}/git/commits/${baseSha}`,
+    );
+
+    const treeEntries: Array<{path: string; mode: '100644'; type: 'blob'; sha: string | null}> = [];
+    for (const file of plan.upsert) {
+      const blob = await this.gh<{sha: string}>(
+        token,
+        `/repos/${targetOwner}/${targetRepo}/git/blobs`,
+        {
+          method: 'POST',
+          body: JSON.stringify({content: encodeUtf8Base64(file.content), encoding: 'base64'}),
+        },
+      );
+      treeEntries.push({path: file.path, mode: '100644', type: 'blob', sha: blob.sha});
+    }
+    for (const rel of plan.remove ?? []) {
+      treeEntries.push({path: rel, mode: '100644', type: 'blob', sha: null});
+    }
+
+    const nextTree = await this.gh<{sha: string}>(
+      token,
+      `/repos/${targetOwner}/${targetRepo}/git/trees`,
+      {
+        method: 'POST',
+        body: JSON.stringify({base_tree: baseCommit.tree.sha, tree: treeEntries}),
+      },
+    );
+
+    const nextCommit = await this.gh<{sha: string}>(
+      token,
+      `/repos/${targetOwner}/${targetRepo}/git/commits`,
+      {
+        method: 'POST',
+        body: JSON.stringify({message: plan.message, tree: nextTree.sha, parents: [baseSha]}),
+      },
+    );
+
+    if (createBranchFromSha) {
+      await this.gh(token, `/repos/${targetOwner}/${targetRepo}/git/refs`, {
+        method: 'POST',
+        body: JSON.stringify({ref: `refs/heads/${targetBranch}`, sha: nextCommit.sha}),
+      });
+    } else {
+      await this.gh(
+        token,
+        `/repos/${targetOwner}/${targetRepo}/git/refs/heads/${encodeURIComponent(targetBranch)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({sha: nextCommit.sha, force: false}),
+        },
+      );
+    }
+
+    return nextCommit.sha;
+  }
+
+  async commitOrPr(
+    accessToken: string,
+    canPush: boolean,
+    userLogin: string,
+    plan: AtomicMutationFiles,
+  ): Promise<MutationResult> {
+    const checksUrl = `https://github.com/${this.owner}/${this.repo}/actions`;
+
+    if (canPush) {
+      // Single atomic commit with 1x automatic non-fast-forward retry
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const commitSha = await this.atomicCommitOnOwnerRepo(
+            accessToken,
+            this.owner,
+            this.repo,
+            this.branch,
+            plan,
+          );
+          return {mode: 'commit', commitSha, checksUrl};
+        } catch (err) {
+          const status = (err as {status?: number}).status;
+          if (attempt === 0 && (status === 409 || status === 422)) {
+            continue;
+          }
+          throw err;
+        }
+      }
+    }
+
+    // Track B: External collaborator -> Fork + branch + Pull Request
+    const upstreamRef = await this.gh<{object: {sha: string}}>(
+      accessToken,
+      `/repos/${this.owner}/${this.repo}/git/ref/heads/${encodeURIComponent(this.branch)}`,
+    );
+    await this.gh(accessToken, `/repos/${this.owner}/${this.repo}/forks`, {method: 'POST'});
+    const prBranch = `river/update-${Date.now()}`;
+    const commitSha = await this.atomicCommitOnOwnerRepo(
+      accessToken,
+      userLogin,
+      this.repo,
+      prBranch,
+      plan,
+      upstreamRef.object.sha,
+    );
+    const pr = await this.gh<{html_url: string}>(
+      accessToken,
+      `/repos/${this.owner}/${this.repo}/pulls`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          title: plan.prTitle ?? plan.message,
+          head: `${userLogin}:${prBranch}`,
+          base: this.branch,
+          body: plan.prBody ?? `Submitted via Goodloop Studio.\n\nCommit: \`${commitSha}\``,
+        }),
+      },
+    );
+    return {mode: 'pr', commitSha, prUrl: pr.html_url, checksUrl};
+  }
+}

@@ -1,2 +1,9 @@
+packages:
+  - '.'
+  - 'packages/*'
+  - 'worker'
+  - 'studio'
+
 allowBuilds:
   core-js: false
+  esbuild: true

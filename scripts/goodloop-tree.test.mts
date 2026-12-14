@@ -195,3 +195,21 @@ test('7e1749e/387987a · 属性测试：任意合法导航树满足文档唯一�
     },
   ), {seed: 71749, numRuns: 100});
 });
+
+test('允许空的草稿分组进入 goodloop-tree.json，公开侧栏与顶栏自动跳过空分组', () => {
+  const treeWithEmptyGroup: GoodloopTree = structuredClone(goodloopTree);
+  const handbook = treeWithEmptyGroup.children.find(n => n.id === 'prompt-handbook');
+  assert(handbook?.kind === 'section' && handbook.children);
+  handbook.children.push({id: 'draft-bucket', title: '待收录草稿', kind: 'group', pages: []});
+
+  const check = validateGoodloopTree(treeWithEmptyGroup);
+  assert.equal(check.ok, true, check.errors.join('; '));
+
+  const sidebars = buildSidebarsFromTree(treeWithEmptyGroup);
+  assert.equal(sidebars.guide.some(cat => cat.label === '待收录草稿'), false);
+
+  const nav = buildNavbarFromTree(treeWithEmptyGroup);
+  const hbNav = nav.items.find(i => typeof i === 'object' && i && 'items' in i);
+  assert(hbNav && 'items' in hbNav && Array.isArray(hbNav.items));
+  assert.equal(hbNav.items.some(i => typeof i === 'object' && i && 'label' in i && i.label === '待收录草稿'), false);
+});

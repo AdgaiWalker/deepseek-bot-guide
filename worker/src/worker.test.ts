@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createStudioApp} from './app.ts';
+import type {AtomicMutationFiles, MutationResult, RepoGateway, RepoStateSnapshot} from './github.ts';
+import {sealSession, unsealSession} from './session.ts';
+
+const TEST_SECRET = 'test-secret-for-aes-256-gcm-32-bytes-long!';
+
+function makeMockGateway(opts?: {canPush?: boolean}) {
+  const calls: Array<{canPush: boolean; plan: AtomicMutationFiles}> = [];
+  const state: RepoStateSnapshot = {
+    headSha: 'abc1234',
+    tree: {
+      id: 'goodloop',
+      parentId: null,
+      children: [
+        {id: 'home', title: 'DIYBOT 工作手册', kind: 'home', route: '/'},
+        {
+          id: 'prompt-handbook',
+          title: 'Prompt 手册',
+          kind: 'section',
+          children: [
+            {id: 'beginner', title: '入门', kind: 'group', pages: [{doc: 'first-task'}]},
+          ],
+        },
+        {id: 'tools', title: '工具', kind: 'section', pages: [{doc: 'tools'}]},
+      ],
+    },
+    streams: {
+      version: 1,
+      streams: [
+        {
+          id: 'iwalk',
+          name: 'Walker · Dora',
+          origin: 'https://www.iwalk.pro',
+          manifestUrl: 'https://www.iwalk.pro/.well-known/river.json',
+          postUrlTemplate: 'https://www.iwalk.pro/posts/{slug}',
+        },
+      ],
+    },
+    docs: [
+      {docId: 'first-task', ext: '.mdx', title: '首课', hasMdxComponents: true},
+      {docId: 'tools', ext: '.md', title: '工具', hasMdxComponents: false},
+    ],
+    recentRuns: [],
+  };
+
+  const gateway: RepoGateway = {
+    async getUserAndPermissions() {
+      return {login: 'dora', avatarUrl: '', canPush: opts?.canPush ?? true};
+    },
+    async getRepoState() {
+      return structuredClone(state);
+    },
+    async getDoc(_t, docId) {
+      if (docId === 'first-task') {
+        return {
+          docId,
+          ext: '.mdx',
+          raw: '# 首课\n\n## Assign {/* #assign */}\n## Review {/* #review */}\n## Tools {/* #tools */}\n## Transfer {/* #transfer */}\n',
+          sha: 's1',
+          hasMdxComponents: true,
+        };
+      }
+      return null;
+    },
+    async commitOrPr(_token, canPush, _login, plan): Promise<MutationResult> {
+      calls.push({canPush, plan});
+      if (canPush) {
+        return {mode: 'commit', commitSha: 'deadbeef', checksUrl: 'https://github.com/o/r/actions'};
+      }
+      return {
+        mode: 'pr',
+        commitSha: 'deadbeef',
+        prUrl: 'https://github.com/o/r/pull/42',
+        checksUrl: 'https://github.com/o/r/actions',
+      };
+    },
+  };
+  return {gateway, calls};
+}
+
+test('session: AES-256-GCM 密封/解封、篡改拒绝与过期失效', async () => {
+  const token = await sealSession(
+    {login: 'dora', avatarUrl: '', accessToken: 'gho_xxx', canPush: true},
+    TEST_SECRET,
+    60,
+  );
+  const ok = await unsealSession(token, TEST_SECRET);
+  assert.equal(ok?.login, 'dora');
+  assert.equal(ok?.canPush, true);
+
+  // Tampered token rejected
+  assert.equal(await unsealSession(`${token}x`, TEST_SECRET), null);
+  // Wrong secret rejected
+  assert.equal(await unsealSession(token, 'wrong-secret'), null);
+  // Expired token rejected
+  assert.equal(await unsealSession(token, TEST_SECRET, ok!.exp + 1), null);
+});
+
+test('worker: confirm 门禁、MDX 语法预检、受保护锚点拦截与双轨 Commit/PR', async () => {
+  const {gateway, calls} = makeMockGateway({canPush: true});
+  const app = createStudioApp({
+    gateway,
+    envOverride: {SESSION_SECRET: TEST_SECRET, STUDIO_ORIGIN: 'https://studio.goodloop.si'},
+  });
+
+  const maintainerToken = await sealSession(
+    {login: 'dora', avatarUrl: '', accessToken: 't1', canPush: true},
+    TEST_SECRET,
+  );
+  const guestToken = await sealSession(
+    {login: 'alice', avatarUrl: '', accessToken: 't2', canPush: false},
+    TEST_SECRET,
+  );
+
+  // 1. Unauthenticated rejected 401
+  const r401 = await app.request('/api/repo/state');
+  assert.equal(r401.status, 401);
+
+  // 2. Missing confirm rejected 400
+  const r400 = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${maintainerToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'save_doc', docId: 'tools', content: '# 工具'}),
+  });
+  assert.equal(r400.status, 400);
+
+  // 3. Broken MDX rejected 400
+  const rMdx = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${maintainerToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'save_doc',
+      docId: 'first-task',
+      ext: '.mdx',
+      content: '# 首课\n\n<CopyPrompt name="broken"\n',
+    }),
+  });
+  assert.equal(rMdx.status, 400);
+  assert.equal(((await rMdx.json()) as {code: string}).code, 'mdx-syntax-error');
+
+  // 4. Missing protected anchor (#assign) rejected 400
+  const rAnchor = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${maintainerToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'save_doc',
+      docId: 'first-task',
+      ext: '.mdx',
+      content: '# 首课\n\n## Review {/* #review */}\n',
+    }),
+  });
+  assert.equal(rAnchor.status, 400);
+  assert.equal(((await rAnchor.json()) as {code: string}).code, 'protected-anchor-missing');
+
+  // 5. Maintainer valid ingest -> commit mode (.md only, multi-H1 demoted)
+  const rCommit = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${maintainerToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'ingest_stream_item',
+      streamId: 'iwalk',
+      slug: 'bot',
+      title: '个人 BOT 技术栈',
+      groupId: 'tools',
+      streamOrigin: 'https://www.iwalk.pro',
+      format: 'gfm',
+      rawContent: '# 1、底座\n\n正文内容。',
+    }),
+  });
+  assert.equal(rCommit.status, 200);
+  const commitBody = (await rCommit.json()) as {mode: string; compiled: {stats: {demotedHeadings: number}}};
+  assert.equal(commitBody.mode, 'commit');
+  assert.equal(commitBody.compiled.stats.demotedHeadings, 1);
+  assert.equal(calls[0]?.plan.upsert[0]?.path, 'docs/bot.md');
+
+  // 6. External collaborator -> PR mode
+  const rPr = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${guestToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'save_doc',
+      docId: 'tools',
+      ext: '.md',
+      content: '# 工具\n\n协作补充。',
+    }),
+  });
+  assert.equal(rPr.status, 200);
+  assert.equal(((await rPr.json()) as {mode: string}).mode, 'pr');
+});
+
+test('worker: /api/streams/scan 严格拦截 SSRF 内网地址', async () => {
+  const {gateway} = makeMockGateway();
+  const app = createStudioApp({
+    gateway,
+    envOverride: {SESSION_SECRET: TEST_SECRET},
+  });
+  const token = await sealSession(
+    {login: 'dora', avatarUrl: '', accessToken: 't1', canPush: true},
+    TEST_SECRET,
+  );
+  const res = await app.request('/api/streams/scan', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({manifestUrls: ['https://127.0.0.1/.well-known/river.json', 'http://169.254.169.254/latest']}),
+  });
+  assert.equal(res.status, 200);
+  const data = (await res.json()) as {errors: Array<{error: string}>};
+  assert.equal(data.errors.length, 2);
+  assert(data.errors[0]!.error.includes('ssrf-'));
+  assert(data.errors[1]!.error.includes('ssrf-'));
+});

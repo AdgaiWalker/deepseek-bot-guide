@@ -1,0 +1,138 @@
+import type {StreamArticleItem, StreamsRegistry} from '@stream-river/core';
+
+const SESSION_KEY = 'goodloop_studio_session_jwe';
+
+export function resolveApiBase(): string {
+  const fromQuery =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('api')?.trim() : '';
+  const fromEnv = (import.meta as {env?: Record<string, string | undefined>}).env?.VITE_STUDIO_API_BASE?.trim();
+  const base = fromQuery || fromEnv || '';
+  return base.replace(/\/+$/, '');
+}
+
+export function getStoredSessionToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredSessionToken(token: string | null): void {
+  try {
+    if (token) window.sessionStorage.setItem(SESSION_KEY, token);
+    else window.sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface StudioUser {
+  login: string;
+  avatarUrl: string;
+  canPush: boolean;
+  repo: string;
+  branch: string;
+}
+
+export interface StudioTreeNode {
+  id: string;
+  title: string;
+  kind: 'home' | 'page' | 'section' | 'group' | 'external';
+  route?: string;
+  href?: string;
+  children?: Array<{
+    id: string;
+    title: string;
+    kind: 'group';
+    pages: Array<{doc: string; source?: string; sourcePublic?: boolean}>;
+  }>;
+  pages?: Array<{doc: string; source?: string; sourcePublic?: boolean}>;
+}
+
+export interface StudioRepoState {
+  headSha: string;
+  tree: {id: string; parentId: null; children: StudioTreeNode[]};
+  streams: StreamsRegistry;
+  docs: Array<{docId: string; ext: '.md' | '.mdx'; title: string; hasMdxComponents: boolean}>;
+  protectedAnchors: Record<string, string[]>;
+  recentRuns: Array<{
+    id: string;
+    name: string;
+    status: string;
+    conclusion: string | null;
+    htmlUrl: string;
+    createdAt: string;
+  }>;
+}
+
+export interface StudioDocDetail {
+  docId: string;
+  ext: '.md' | '.mdx';
+  raw: string;
+  sha: string;
+  source: string | null;
+  sourcePublic: boolean;
+  hasMdxComponents: boolean;
+  protectedAnchors: string[];
+}
+
+export interface StreamsScanResponse {
+  streams: StreamsRegistry['streams'];
+  newItems: Array<{streamId: string; streamName: string; item: StreamArticleItem}>;
+  updatedItems: Array<{
+    streamId: string;
+    streamName: string;
+    update: {doc: string; groupId: string; groupTitle: string; item: StreamArticleItem; previousSha256: string | null; remoteSha256: string};
+  }>;
+  withdrawnItems: Array<{
+    streamId: string;
+    streamName: string;
+    withdrawn: {doc: string; groupId: string; groupTitle: string; source: string; slug: string};
+  }>;
+  errors: Array<{manifestUrl: string; error: string}>;
+}
+
+export interface MutateResponse {
+  mode: 'commit' | 'pr';
+  commitSha?: string;
+  prUrl?: string;
+  checksUrl: string;
+  compiled?: {title: string; warnings: string[]; stats: Record<string, number>};
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getStoredSessionToken();
+  const base = resolveApiBase();
+  const res = await fetch(`${base}${path}`, {
+    ...init,
+    headers: {
+      ...(token ? {Authorization: `Bearer ${token}`} : {}),
+      ...(init?.body ? {'Content-Type': 'application/json'} : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (res.status === 204) return undefined as T;
+  const data = (await res.json().catch(() => ({}))) as {message?: string; code?: string};
+  if (!res.ok) {
+    throw new Error(data.message || data.code || `HTTP ${res.status}`);
+  }
+  return data as T;
+}
+
+export const studioApi = {
+  me: () => apiFetch<StudioUser>('/api/auth/me'),
+  logout: () => apiFetch<void>('/api/auth/logout', {method: 'POST'}),
+  getState: () => apiFetch<StudioRepoState>('/api/repo/state'),
+  getDoc: (docId: string) => apiFetch<StudioDocDetail>(`/api/repo/doc/${encodeURIComponent(docId)}`),
+  scanStreams: (manifestUrls?: string[]) =>
+    apiFetch<StreamsScanResponse>('/api/streams/scan', {
+      method: 'POST',
+      body: JSON.stringify(manifestUrls?.length ? {manifestUrls} : {}),
+    }),
+  mutate: (payload: Record<string, unknown>) =>
+    apiFetch<MutateResponse>('/api/repo/mutate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};

@@ -1,0 +1,21 @@
+{
+  "name": "@goodloop/studio-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/*.test.ts",
+    "dev:local": "node src/dev-server.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.14.1",
+    "@stream-river/core": "workspace:*",
+    "hono": "^4.7.10",
+    "valibot": "1.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  }
+}

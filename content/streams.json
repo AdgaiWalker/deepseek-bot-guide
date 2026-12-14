@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "streams": [
+    {
+      "id": "iwalk",
+      "name": "Walker · Dora",
+      "origin": "https://www.iwalk.pro",
+      "manifestUrl": "https://www.iwalk.pro/.well-known/river.json",
+      "postUrlTemplate": "https://www.iwalk.pro/posts/{slug}",
+      "feedUrl": "https://www.iwalk.pro/feed.json",
+      "llmsUrl": "https://www.iwalk.pro/llms.txt",
+      "defaultFormat": "portable-markdown/v1",
+      "trustLevel": "reviewed",
+      "addedAt": "2026-12-14"
+    }
+  ]
+}

@@ -15,7 +15,8 @@ function navigationSchema() {
     sourcePublic: v.optional(v.boolean()),
   });
   const pages = v.pipe(v.array(page), v.nonEmpty());
-  const group = v.object({...common, kind: v.literal('group'), pages});
+  const groupPages = v.array(page);
+  const group = v.object({...common, kind: v.literal('group'), pages: groupPages});
   const section = v.pipe(v.object({
     ...common, kind: v.literal('section'),
     children: v.optional(v.pipe(v.array(group), v.nonEmpty())), pages: v.optional(pages),

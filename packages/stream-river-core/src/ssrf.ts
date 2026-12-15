@@ -71,7 +71,9 @@ export async function safeFetchText(
   const maxBytes = options?.maxBytes ?? 2_000_000;
   const timeoutMs = options?.timeoutMs ?? 5_000;
   const maxRedirects = options?.maxRedirects ?? 3;
-  const fetcher = options?.fetchImpl ?? fetch;
+  const fetcher: typeof fetch = options?.fetchImpl
+    ? (input, init) => options.fetchImpl!(input, init)
+    : (input, init) => fetch(input, init);
 
   let currentUrl = assertSafePublicHttpsUrl(rawUrl).toString();
   for (let hop = 0; hop <= maxRedirects; hop += 1) {

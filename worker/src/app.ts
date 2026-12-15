@@ -152,7 +152,13 @@ function buildConfluenceRefs(tree: GoodloopTree, streams: StreamsRegistry): Rive
 
 export function createStudioApp(options?: CreateStudioAppOptions) {
   const app = new Hono<{Bindings: WorkerEnv; Variables: {session: StudioSessionPayload}}>();
-  const fetcher = options?.fetchImpl ?? fetch;
+  app.onError((err, c) => {
+    console.error('[goodloop-studio-api]', err);
+    return c.json({code: 'internal-error', message: err instanceof Error ? err.message : String(err)}, 500);
+  });
+  const fetcher: typeof fetch = options?.fetchImpl
+    ? (input, init) => options.fetchImpl!(input, init)
+    : (input, init) => fetch(input, init);
 
   app.use('/api/*', async (c, next) => {
     const env = resolveEnv(c.env, options?.envOverride);
@@ -236,7 +242,11 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     }
     const tokenRes = await fetcher('https://github.com/login/oauth/access_token', {
       method: 'POST',
-      headers: {Accept: 'application/json', 'Content-Type': 'application/json'},
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'GoodloopStudioWorker/1.0',
+      },
       body: JSON.stringify({
         client_id: env.GITHUB_CLIENT_ID,
         client_secret: env.GITHUB_CLIENT_SECRET,

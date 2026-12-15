@@ -105,7 +105,9 @@ export class GitHubRepoGateway implements RepoGateway {
     this.repo = cfg.repo;
     this.branch = cfg.branch;
     this.apiBase = (cfg.apiBase ?? 'https://api.github.com').replace(/\/+$/, '');
-    this.fetcher = cfg.fetchImpl ?? fetch;
+    this.fetcher = cfg.fetchImpl
+      ? (input, init) => cfg.fetchImpl!(input, init)
+      : (input, init) => fetch(input, init);
   }
 
   private async gh<T>(token: string, path: string, init?: RequestInit): Promise<T> {

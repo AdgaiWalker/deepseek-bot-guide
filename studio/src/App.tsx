@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
-import {Globe, LogIn, LogOut, RefreshCw} from 'lucide-react';
+import {Activity, FileText, Globe, Inbox, LogIn, LogOut, RefreshCw, X} from 'lucide-react';
 import {
   getStoredSessionToken,
   resolveApiBase,
@@ -14,7 +14,14 @@ import {IngestWorkbench} from './views/IngestWorkbench.tsx';
 import {StreamsInboxView, type IngestCandidate} from './views/StreamsInboxView.tsx';
 import {TreeDocsView} from './views/TreeDocsView.tsx';
 
-type TabKey = 'docs' | 'inbox' | 'ingest' | 'deploys';
+type TabKey = 'docs' | 'inbox' | 'deploys';
+
+const TAB_TITLES: Record<TabKey | 'ingest', string> = {
+  docs: '文档 · Goodloop Studio',
+  inbox: '水流 · Goodloop Studio',
+  deploys: '发布 · Goodloop Studio',
+  ingest: '收录 · Goodloop Studio',
+};
 
 export function App() {
   const [user, setUser] = useState<StudioUser | null>(null);
@@ -23,6 +30,7 @@ export function App() {
   const [candidate, setCandidate] = useState<IngestCandidate | null>(null);
   const [status, setStatus] = useState<{tone: 'ok' | 'err'; text: string} | null>(null);
   const [booting, setBooting] = useState(true);
+  const [wideEditor, setWideEditor] = useState(false);
 
   const {isEmbed, notifySynced} = useRiverEmbedBridge({
     riverId: 'goodloop',
@@ -37,10 +45,19 @@ export function App() {
         format: 'portable-markdown/v1',
         sourcePublic: draft.sourcePublic,
       });
-      setTab('ingest');
-      setStatus({tone: 'ok', text: `已接收来自 ${draft.streamId} 的文章「${draft.title}」，可预览后确认收录`});
+      setStatus({tone: 'ok', text: `已接收「${draft.title}」`});
     },
   });
+
+  useEffect(() => {
+    document.title = candidate ? TAB_TITLES.ingest : TAB_TITLES[tab];
+  }, [tab, candidate]);
+
+  useEffect(() => {
+    if (!status || status.tone !== 'ok') return;
+    const timer = window.setTimeout(() => setStatus(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [status]);
 
   const loadAll = useCallback(async () => {
     if (!getStoredSessionToken()) {
@@ -117,7 +134,6 @@ export function App() {
 
   const handleLogin = async () => {
     const apiBase = resolveApiBase();
-    // Support first-party popup OAuth (and direct JSON login fallback in local dev mode)
     const popup = window.open(`${apiBase}/api/auth/login`, 'goodloop-studio-auth', 'width=520,height=640');
     if (!popup) {
       try {
@@ -140,92 +156,147 @@ export function App() {
     setStoredSessionToken(null);
     setUser(null);
     setState(null);
+    setCandidate(null);
   };
 
   return (
     <div className="studio-shell">
-      <header className="studio-header">
-        <div className="row">
-          <span className="studio-brand">
-            <Globe size={17} /> Goodloop Studio
-            {isEmbed ? <span className="badge">嵌入模式</span> : null}
-          </span>
-          {user ? (
-            <nav className="studio-tabs" aria-label="Studio 视图">
-              <button type="button" className={`studio-tab ${tab === 'docs' ? 'is-active' : ''}`} onClick={() => setTab('docs')}>
-                手册与文档
-              </button>
-              <button type="button" className={`studio-tab ${tab === 'inbox' ? 'is-active' : ''}`} onClick={() => setTab('inbox')}>
-                水流收件箱
-              </button>
-              <button type="button" className={`studio-tab ${tab === 'ingest' ? 'is-active' : ''}`} onClick={() => setTab('ingest')}>
-                收录工作台
-              </button>
-              <button type="button" className={`studio-tab ${tab === 'deploys' ? 'is-active' : ''}`} onClick={() => setTab('deploys')}>
-                发布记录
-              </button>
-            </nav>
-          ) : null}
-        </div>
+      {user ? (
+        <header className="studio-header">
+          <div className="studio-header-inner">
+            <div className="row" style={{gap: 16}}>
+              {!isEmbed ? (
+                <span className="studio-brand">
+                  <Globe size={16} aria-hidden="true" />
+                  Goodloop
+                </span>
+              ) : null}
+              <nav className="studio-tabs" aria-label="主导航">
+                <button
+                  type="button"
+                  className={`studio-tab ${!candidate && tab === 'docs' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setCandidate(null);
+                    setTab('docs');
+                  }}
+                >
+                  <FileText size={15} aria-hidden="true" />
+                  文档
+                </button>
+                <button
+                  type="button"
+                  className={`studio-tab ${candidate || tab === 'inbox' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setCandidate(null);
+                    setTab('inbox');
+                  }}
+                >
+                  <Inbox size={15} aria-hidden="true" />
+                  水流
+                </button>
+                <button
+                  type="button"
+                  className={`studio-tab ${!candidate && tab === 'deploys' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setCandidate(null);
+                    setTab('deploys');
+                  }}
+                >
+                  <Activity size={15} aria-hidden="true" />
+                  发布
+                </button>
+              </nav>
+            </div>
 
-        <div className="row">
-          {user ? (
-            <>
-              <span className={`badge ${user.canPush ? 'ok' : 'warn'}`}>
-                {user.login} · {user.canPush ? 'Maintainer 直推' : '协作者 PR'}
+            <div className="row" style={{gap: 6}}>
+              <span className="row muted" style={{fontSize: 13, gap: 6, marginRight: 4}}>
+                <span
+                  className={`dot-status ${user.canPush ? 'ok' : 'warn'}`}
+                  aria-label={user.canPush ? '直推权限' : 'PR 协作'}
+                />
+                {user.login}
               </span>
-              <button type="button" className="btn" onClick={() => void loadAll()}>
-                <RefreshCw size={14} />刷新
+              <button
+                type="button"
+                className="btn btn-icon ux-btn-squish"
+                aria-label="刷新"
+                onClick={() => void loadAll()}
+              >
+                <RefreshCw size={15} aria-hidden="true" />
               </button>
-              <button type="button" className="btn" onClick={() => void handleLogout()}>
-                <LogOut size={14} />退出
+              <button
+                type="button"
+                className="btn btn-icon ux-btn-squish"
+                aria-label="退出"
+                onClick={() => void handleLogout()}
+              >
+                <LogOut size={15} aria-hidden="true" />
               </button>
-            </>
-          ) : null}
-        </div>
-      </header>
+            </div>
+          </div>
+        </header>
+      ) : null}
 
-      <main className="studio-main stack">
+      <main className={`studio-main ${!candidate && tab === 'docs' && wideEditor ? 'is-wide' : ''}`}>
         {status ? (
           <div className={`notice ${status.tone}`} role="status">
-            {status.text}
+            <span>{status.text}</span>
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label="关闭提示"
+              onClick={() => setStatus(null)}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
           </div>
         ) : null}
 
         {booting ? (
-          <section className="card">
-            <p className="muted">正在连接 Goodloop Studio…</p>
-          </section>
+          <div className="stack" aria-busy="true">
+            <div className="ux-skeleton" style={{height: 28, width: 180}} />
+            <div className="ux-skeleton" style={{height: 18, width: '60%'}} />
+            <div className="ux-skeleton" style={{height: 18, width: '42%'}} />
+          </div>
         ) : !user || !state ? (
-          <section className="card stack" style={{maxWidth: 460, margin: '40px auto', textAlign: 'center'}}>
-            <h2 style={{margin: 0}}>登录 Goodloop 独立控制面</h2>
-            <p className="muted" style={{margin: 0}}>
-              复用 GitHub 仓库权限：Maintainer 单 Commit 原子提交，外部协作者自动创建 Pull Request。
-            </p>
-            <div>
-              <button type="button" className="btn btn-primary" onClick={() => void handleLogin()}>
-                <LogIn size={15} />使用 GitHub 登录
-              </button>
-            </div>
+          <section className="studio-login-stage">
+            <Globe size={28} strokeWidth={1.6} aria-hidden="true" />
+            <h1 className="studio-login-title">Goodloop Studio</h1>
+            <button
+              id="studio-primary-cta"
+              type="button"
+              className="btn btn-primary ux-btn-squish"
+              onClick={() => void handleLogin()}
+            >
+              <LogIn size={15} aria-hidden="true" />
+              GitHub 登录
+            </button>
           </section>
+        ) : candidate ? (
+          <IngestWorkbench
+            state={state}
+            candidate={candidate}
+            onBack={() => setCandidate(null)}
+            onSynced={payload => {
+              notifySynced(payload);
+              setCandidate(null);
+              setTab('docs');
+            }}
+            onReload={loadAll}
+            onStatus={setStatus}
+          />
         ) : tab === 'docs' ? (
-          <TreeDocsView state={state} onReload={loadAll} onStatus={setStatus} />
+          <TreeDocsView
+            state={state}
+            onReload={loadAll}
+            onStatus={setStatus}
+            onWideChange={setWideEditor}
+          />
         ) : tab === 'inbox' ? (
           <StreamsInboxView
             state={state}
             onReload={loadAll}
-            onSelectIngest={c => {
-              setCandidate(c);
-              setTab('ingest');
-            }}
-            onStatus={setStatus}
-          />
-        ) : tab === 'ingest' ? (
-          <IngestWorkbench
-            state={state}
-            candidate={candidate}
-            onSynced={notifySynced}
-            onReload={loadAll}
+            onSelectIngest={c => setCandidate(c)}
             onStatus={setStatus}
           />
         ) : (

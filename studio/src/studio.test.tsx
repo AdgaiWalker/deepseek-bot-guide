@@ -60,8 +60,8 @@ describe('Goodloop Studio IngestWorkbench', () => {
       />,
     );
 
-    expect(screen.getByText(/收录预览工作台 · 个人 BOT 技术栈/)).toBeTruthy();
-    expect(screen.getByText(/非公开源稿（404 防护生效）/)).toBeTruthy();
+    expect(screen.getByRole('heading', {name: '个人 BOT 技术栈'})).toBeTruthy();
+    expect(screen.getByText(/非公开源稿 · 404 防护生效/)).toBeTruthy();
     expect(screen.getByText(/已自动降级 1 处标题/)).toBeTruthy();
   });
 });

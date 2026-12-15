@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from 'react';
 import DOMPurify from 'dompurify';
 import {marked} from 'marked';
 import {compileStreamArticleToRiverMd} from '@stream-river/core';
-import {CheckCircle2} from 'lucide-react';
+import {ArrowLeft, Check, Code2, ShieldAlert} from 'lucide-react';
 import {studioApi, type StudioRepoState} from '../api.ts';
 import type {IngestCandidate} from './StreamsInboxView.tsx';
 import {listEditableGroups} from './TreeDocsView.tsx';
@@ -10,12 +10,14 @@ import {listEditableGroups} from './TreeDocsView.tsx';
 export function IngestWorkbench({
   state,
   candidate,
+  onBack,
   onSynced,
   onReload,
   onStatus,
 }: {
   state: StudioRepoState;
   candidate: IngestCandidate | null;
+  onBack?: () => void;
   onSynced: (payload: {slug: string; doc: string; url: string; groupPath: string[]; mode: 'commit' | 'pr'; prUrl?: string}) => void;
   onReload: () => Promise<void>;
   onStatus: (msg: {tone: 'ok' | 'err'; text: string}) => void;
@@ -24,6 +26,7 @@ export function IngestWorkbench({
   const [groupId, setGroupId] = useState(() => groups[0]?.id ?? 'tools');
   const [docId, setDocId] = useState(candidate?.slug ?? '');
   const [rawContent, setRawContent] = useState(candidate?.rawContent ?? '');
+  const [showSource, setShowSource] = useState(false);
   const [loadingUpstream, setLoadingUpstream] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -68,13 +71,7 @@ export function IngestWorkbench({
     return DOMPurify.sanitize(marked.parse(compiled.body, {async: false, gfm: true}) as string);
   }, [compiled]);
 
-  if (!candidate) {
-    return (
-      <section className="card">
-        <p className="muted">请从「水流收件箱」选择一篇文章，或从已连接的博客后台点击「送到大河 Studio」进入收录预览。</p>
-      </section>
-    );
-  }
+  if (!candidate) return null;
 
   const handleConfirm = async () => {
     setSubmitting(true);
@@ -119,54 +116,88 @@ export function IngestWorkbench({
   };
 
   return (
-    <section className="card stack">
-      <div className="row" style={{justifyContent: 'space-between'}}>
-        <div>
-          <strong>收录预览工作台 · {candidate.title}</strong>
-          <div className="muted mono" style={{fontSize: 12}}>
-            {candidate.streamId}:{candidate.slug} · {candidate.format} ·{' '}
-            {candidate.sourcePublic ? '原文公开' : '非公开源稿（404 防护生效）'}
-          </div>
+    <section className="studio-canvas stack">
+      <div className="doc-toolbar">
+        <div className="row" style={{gap: 10}}>
+          {onBack ? (
+            <button type="button" className="btn btn-icon ux-btn-squish" aria-label="返回" onClick={onBack}>
+              <ArrowLeft size={16} aria-hidden="true" />
+            </button>
+          ) : null}
+          <span className="doc-title-path">{candidate.title}</span>
         </div>
-        <button type="button" className="btn btn-primary" disabled={submitting || loadingUpstream} onClick={() => void handleConfirm()}>
-          <CheckCircle2 size={14} />{submitting ? '提交中…' : '确认收录并提交'}
-        </button>
-      </div>
 
-      <div className="row">
-        <label style={{flex: 1}}>
-          <span className="muted" style={{fontSize: 12}}>目标格子</span>
-          <select className="select" value={groupId} onChange={e => setGroupId(e.target.value)}>
+        <div className="row" style={{gap: 8}}>
+          <select
+            className="select"
+            style={{width: 'auto', minWidth: 160}}
+            aria-label="目标分组"
+            value={groupId}
+            onChange={e => setGroupId(e.target.value)}
+          >
             {groups.map(g => (
               <option key={g.id} value={g.id}>
-                {g.label}（{g.pages.length} 篇）
+                {g.label}
               </option>
             ))}
           </select>
-        </label>
-        <label style={{flex: 1}}>
-          <span className="muted" style={{fontSize: 12}}>大河文档 ID（落盘为 docs/&lt;docId&gt;.md）</span>
-          <input className="input mono" value={docId} onChange={e => setDocId(e.target.value)} />
-        </label>
+          <button
+            type="button"
+            className={`btn btn-icon ux-btn-squish ${showSource ? 'btn-subtle' : ''}`}
+            aria-label="源码与 ID"
+            aria-pressed={showSource}
+            onClick={() => setShowSource(v => !v)}
+          >
+            <Code2 size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary ux-btn-squish"
+            disabled={submitting || loadingUpstream}
+            onClick={() => void handleConfirm()}
+          >
+            <Check size={15} aria-hidden="true" />
+            {submitting ? '收录中…' : '收录'}
+          </button>
+        </div>
       </div>
 
+      {!candidate.sourcePublic ? (
+        <div className="diag-bar warn" role="status">
+          <span className="row">
+            <ShieldAlert size={14} aria-hidden="true" />
+            非公开源稿 · 404 防护生效
+          </span>
+        </div>
+      ) : null}
+
       {compiled && compiled.warnings.length > 0 ? (
-        <div className="notice" role="status">
-          {compiled.warnings.map((w, i) => (
-            <div key={i}>• {w}</div>
-          ))}
+        <div className="diag-bar" role="status">
+          <span>{compiled.warnings.join(' · ')}</span>
+        </div>
+      ) : null}
+
+      {showSource ? (
+        <div className="stack">
+          <div className="row" style={{maxWidth: 320}}>
+            <input
+              className="input mono"
+              aria-label="大河文档 ID"
+              value={docId}
+              onChange={e => setDocId(e.target.value)}
+            />
+          </div>
+          {compiled ? <pre className="preview-source">{compiled.markdown}</pre> : null}
         </div>
       ) : null}
 
       {loadingUpstream ? (
-        <p className="muted">正在拉取上游正文…</p>
-      ) : compiled ? (
-        <div className="editor-split">
-          <pre className="preview-pane mono" style={{margin: 0, whiteSpace: 'pre-wrap'}}>
-            {compiled.markdown}
-          </pre>
-          <div className="preview-pane" dangerouslySetInnerHTML={{__html: previewHtml}} />
+        <div className="stack" aria-busy="true">
+          <div className="ux-skeleton" style={{height: 24, width: '50%'}} />
+          <div className="ux-skeleton" style={{height: 220, width: '100%'}} />
         </div>
+      ) : compiled ? (
+        <article className="preview-pane" dangerouslySetInnerHTML={{__html: previewHtml}} />
       ) : null}
     </section>
   );

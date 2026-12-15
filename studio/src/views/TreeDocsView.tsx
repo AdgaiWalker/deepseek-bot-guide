@@ -1,8 +1,22 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import DOMPurify from 'dompurify';
 import {marked} from 'marked';
 import {checkProtectedAnchors, validateMdxSyntax} from '@stream-river/core';
-import {ExternalLink, FilePlus, FolderPlus, Lock, Save, Trash2} from 'lucide-react';
+import {
+  AlertTriangle,
+  Columns2,
+  ExternalLink,
+  Eye,
+  FilePlus,
+  FolderPlus,
+  Lock,
+  PenLine,
+  RotateCcw,
+  Save,
+  Trash2,
+  Waves,
+  X,
+} from 'lucide-react';
 import {studioApi, type StudioDocDetail, type StudioRepoState} from '../api.ts';
 import {CodeEditor} from '../components/CodeEditor.tsx';
 
@@ -25,40 +39,64 @@ export function listEditableGroups(state: StudioRepoState): Array<{
   return out;
 }
 
+type ViewMode = 'edit' | 'preview' | 'split';
+type CreatorMode = null | 'doc' | 'group';
+
 export function TreeDocsView({
   state,
   onReload,
   onStatus,
+  onWideChange,
 }: {
   state: StudioRepoState;
   onReload: () => Promise<void>;
   onStatus: (msg: {tone: 'ok' | 'err'; text: string}) => void;
+  onWideChange?: (wide: boolean) => void;
 }) {
   const groups = useMemo(() => listEditableGroups(state), [state]);
   const titleByDoc = useMemo(() => new Map(state.docs.map(d => [d.docId, d.title])), [state.docs]);
   const [selectedDocId, setSelectedDocId] = useState<string>(() => groups[0]?.pages[0]?.doc ?? '');
   const [docDetail, setDocDetail] = useState<StudioDocDetail | null>(null);
   const [draftText, setDraftText] = useState('');
+  const [viewMode, setViewMode] = useState<ViewMode>('edit');
   const [loadingDoc, setLoadingDoc] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  const [creatorMode, setCreatorMode] = useState<CreatorMode>(null);
   const [newDocTitle, setNewDocTitle] = useState('');
   const [newDocSlug, setNewDocSlug] = useState('');
   const [newDocGroup, setNewDocGroup] = useState(() => groups[0]?.id ?? '');
   const [newGroupName, setNewGroupName] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<string | null>(null);
+
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const slugInputRef = useRef<HTMLInputElement>(null);
+  const groupInputRef = useRef<HTMLInputElement>(null);
+  const lastCompositionEndRef = useRef<number>(-1);
+  const formErrorId = useId();
+
+  useEffect(() => {
+    onWideChange?.(viewMode === 'split');
+    return () => onWideChange?.(false);
+  }, [viewMode, onWideChange]);
 
   useEffect(() => {
     if (!selectedDocId) return;
     let active = true;
     setLoadingDoc(true);
+    setConfirmRemove(false);
     studioApi
       .getDoc(selectedDocId)
       .then(detail => {
         if (!active) return;
         setDocDetail(detail);
         setDraftText(detail.raw);
+        setViewMode(detail.source ? 'preview' : 'edit');
       })
       .catch(err => {
-        if (active) onStatus({tone: 'err', text: err instanceof Error ? err.message : '加载文档失败'});
+        if (active) onStatus({tone: 'err', text: err instanceof Error ? err.message : '加载失败'});
       })
       .finally(() => {
         if (active) setLoadingDoc(false);
@@ -67,6 +105,8 @@ export function TreeDocsView({
       active = false;
     };
   }, [selectedDocId]);
+
+  const isDirty = Boolean(docDetail && !docDetail.source && draftText !== docDetail.raw);
 
   const mdxCheck = useMemo(() => {
     if (!docDetail || docDetail.ext !== '.mdx') return {ok: true, errors: []};
@@ -96,16 +136,25 @@ export function TreeDocsView({
     return docDetail.sourcePublic === false ? stream.origin : stream.postUrlTemplate.replace('{slug}', slug);
   }, [docDetail, state.streams.streams]);
 
+  const shouldGuardImeEnter = (e: React.KeyboardEvent): boolean => {
+    if (e.key !== 'Enter') return false;
+    const native = e.nativeEvent as KeyboardEvent;
+    if (native.isComposing || native.keyCode === 229) return true;
+    if (lastCompositionEndRef.current > 0 && performance.now() - lastCompositionEndRef.current < 500) {
+      lastCompositionEndRef.current = -1;
+      return true;
+    }
+    return false;
+  };
+
+  const closeCreator = () => {
+    setCreatorMode(null);
+    setFormError(null);
+    setInvalidField(null);
+  };
+
   const handleSave = async () => {
-    if (!docDetail || isStreamSourced) return;
-    if (!mdxCheck.ok) {
-      onStatus({tone: 'err', text: `MDX 语法错误：${mdxCheck.errors[0]?.message ?? '请检查标签闭合'}`});
-      return;
-    }
-    if (!anchorCheck.ok) {
-      onStatus({tone: 'err', text: `已拦截保存：缺失受保护锚点 ${anchorCheck.missing.join('、')}`});
-      return;
-    }
+    if (!docDetail || isStreamSourced || !mdxCheck.ok || !anchorCheck.ok) return;
     setSaving(true);
     try {
       const res = await studioApi.mutate({
@@ -115,12 +164,13 @@ export function TreeDocsView({
         ext: docDetail.ext,
         content: draftText,
       });
+      setDocDetail({...docDetail, raw: draftText});
       onStatus({
         tone: 'ok',
         text:
           res.mode === 'pr'
             ? `已创建 PR：${res.prUrl}`
-            : `已提交 ${docDetail.docId}${docDetail.ext}（${res.commitSha?.slice(0, 7)}）`,
+            : `已保存 ${docDetail.docId}${docDetail.ext}（${res.commitSha?.slice(0, 7)}）`,
       });
       await onReload();
     } catch (err) {
@@ -130,10 +180,24 @@ export function TreeDocsView({
     }
   };
 
-  const handleCreateDoc = async () => {
-    const slug = newDocSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  const handleCreateDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
     const title = newDocTitle.trim();
-    if (!slug || !title || !newDocGroup) return;
+    const slug = newDocSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    if (!title) {
+      setInvalidField('title');
+      setFormError('请输入页面标题');
+      titleInputRef.current?.focus();
+      return;
+    }
+    if (!slug) {
+      setInvalidField('slug');
+      setFormError('请输入英文 slug');
+      slugInputRef.current?.focus();
+      return;
+    }
+    setFormError(null);
+    setInvalidField(null);
     setSaving(true);
     try {
       await studioApi.mutate({
@@ -141,46 +205,59 @@ export function TreeDocsView({
         action: 'create_doc',
         docId: slug,
         title,
-        groupId: newDocGroup,
+        groupId: newDocGroup || groups[0]?.id,
       });
       setNewDocSlug('');
       setNewDocTitle('');
+      closeCreator();
       await onReload();
       setSelectedDocId(slug);
-      onStatus({tone: 'ok', text: `已新建原生页面「${title}」（/start/${slug}）`});
+      onStatus({tone: 'ok', text: `已新建「${title}」`});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '新建失败'});
+      setFormError(err instanceof Error ? err.message : '新建失败');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleCreateGroup = async () => {
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
     const title = newGroupName.trim();
-    if (!title) return;
+    if (!title) {
+      setInvalidField('group');
+      setFormError('请输入分组名称');
+      groupInputRef.current?.focus();
+      return;
+    }
     const id = `group-${Date.now().toString(36)}`;
     const nextTree = structuredClone(state.tree);
     const handbook = nextTree.children.find(n => n.kind === 'section' && Array.isArray(n.children));
     if (!handbook?.children) return;
     handbook.children.push({id, title, kind: 'group', pages: []});
+    setFormError(null);
+    setInvalidField(null);
     setSaving(true);
     try {
       await studioApi.mutate({confirm: true, action: 'update_tree', tree: nextTree, message: `studio: 新建分组 ${title}`});
       setNewGroupName('');
+      closeCreator();
       await onReload();
-      onStatus({tone: 'ok', text: `已新建空分组「${title}」（公开站自动跳过空分组，可随时收录文章）`});
+      onStatus({tone: 'ok', text: `已新建分组「${title}」`});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '新建分组失败'});
+      setFormError(err instanceof Error ? err.message : '新建失败');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleRemoveDoc = async (docId: string, deleteFile: boolean) => {
+  const handleRemoveDoc = async (docId: string) => {
     setSaving(true);
     try {
-      await studioApi.mutate({confirm: true, action: 'delete_doc', docId, deleteFile});
+      await studioApi.mutate({confirm: true, action: 'delete_doc', docId, deleteFile: true});
+      setConfirmRemove(false);
       await onReload();
+      const fallbackDoc = groups.flatMap(g => g.pages).find(p => p.doc !== docId)?.doc ?? '';
+      setSelectedDocId(fallbackDoc);
       onStatus({tone: 'ok', text: `已移出 ${docId}`});
     } catch (err) {
       onStatus({tone: 'err', text: err instanceof Error ? err.message : '移出失败'});
@@ -190,171 +267,322 @@ export function TreeDocsView({
   };
 
   return (
-    <div className="split-grid">
-      <aside className="card stack" aria-label="Goodloop 目录树">
-        <div className="row" style={{justifyContent: 'space-between'}}>
-          <strong>手册目录树</strong>
-          <span className="badge mono">{state.headSha.slice(0, 7)}</span>
-        </div>
-
-        {groups.map(group => (
-          <div key={group.id} className="stack" style={{gap: 4}}>
-            <div className="row" style={{justifyContent: 'space-between'}}>
-              <span className="muted" style={{fontSize: 12, fontWeight: 600}}>{group.label}</span>
-              <span className="badge">{group.pages.length} 篇</span>
-            </div>
-            {group.pages.length === 0 ? (
-              <span className="muted" style={{fontSize: 12, paddingLeft: 8}}>（空分组 · 公开站隐藏）</span>
-            ) : (
-              group.pages.map(p => (
-                <div
-                  key={p.doc}
-                  className={`tree-item ${selectedDocId === p.doc ? 'is-selected' : ''}`}
-                  onClick={() => setSelectedDocId(p.doc)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') setSelectedDocId(p.doc);
-                  }}
-                >
-                  <span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
-                    {titleByDoc.get(p.doc) ?? p.doc}
-                  </span>
-                  <span className={`badge ${p.source ? 'ok' : ''}`}>{p.source ? '水流' : '原生'}</span>
-                </div>
-              ))
-            )}
-          </div>
-        ))}
-
-        <hr style={{border: 0, borderTop: '1px solid var(--line)', margin: '4px 0'}} />
-        <div className="stack" style={{gap: 6}}>
-          <strong style={{fontSize: 12.5}}>新建原生页面</strong>
-          <input
-            className="input"
-            placeholder="页面标题"
-            value={newDocTitle}
-            onChange={e => setNewDocTitle(e.target.value)}
-          />
-          <input
-            className="input mono"
-            placeholder="slug（如 quick-note）"
-            value={newDocSlug}
-            onChange={e => setNewDocSlug(e.target.value)}
-          />
-          <select className="select" value={newDocGroup} onChange={e => setNewDocGroup(e.target.value)}>
-            {groups.map(g => (
-              <option key={g.id} value={g.id}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="btn"
-            disabled={saving || !newDocTitle.trim() || !newDocSlug.trim()}
-            onClick={() => void handleCreateDoc()}
-          >
-            <FilePlus size={14} />新建页面
-          </button>
-        </div>
-
-        <div className="stack" style={{gap: 6}}>
-          <strong style={{fontSize: 12.5}}>新建手册分组</strong>
-          <div className="row">
-            <input
-              className="input"
-              style={{flex: 1}}
-              placeholder="分组名称"
-              value={newGroupName}
-              onChange={e => setNewGroupName(e.target.value)}
-            />
+    <div className="docs-layout">
+      <aside className="docs-sidebar ux-scroll-fade-y" aria-label="文档目录">
+        <div className="row-between" style={{padding: '0 4px 8px'}}>
+          <span className="muted" style={{fontSize: 12, fontWeight: 600}}>
+            目录 <span className="mono ux-tabular" style={{marginLeft: 4}}>{state.headSha.slice(0, 7)}</span>
+          </span>
+          <div className="row" style={{gap: 2}}>
             <button
               type="button"
-              className="btn"
-              disabled={saving || !newGroupName.trim()}
-              onClick={() => void handleCreateGroup()}
+              className="btn btn-icon ux-btn-squish"
+              aria-label="新建页面"
+              aria-expanded={creatorMode === 'doc'}
+              onClick={() => {
+                setFormError(null);
+                setInvalidField(null);
+                setCreatorMode(m => (m === 'doc' ? null : 'doc'));
+              }}
             >
-              <FolderPlus size={14} />添加
+              <FilePlus size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon ux-btn-squish"
+              aria-label="新建分组"
+              aria-expanded={creatorMode === 'group'}
+              onClick={() => {
+                setFormError(null);
+                setInvalidField(null);
+                setCreatorMode(m => (m === 'group' ? null : 'group'));
+              }}
+            >
+              <FolderPlus size={15} aria-hidden="true" />
             </button>
           </div>
         </div>
+
+        <div
+          className="inline-creator"
+          hidden={!creatorMode}
+          onKeyDown={e => {
+            if (e.key === 'Escape') closeCreator();
+          }}
+        >
+          {creatorMode === 'doc' ? (
+            <form
+              className="studio-form"
+              noValidate
+              onSubmit={e => void handleCreateDoc(e)}
+              onKeyDown={e => {
+                if (shouldGuardImeEnter(e)) e.preventDefault();
+              }}
+            >
+              <div className="row-between">
+                <strong style={{fontSize: 12.5}}>新建页面</strong>
+                <button type="button" className="btn btn-icon" aria-label="关闭" onClick={closeCreator}>
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+              <input
+                ref={titleInputRef}
+                className="input"
+                placeholder="标题"
+                aria-label="页面标题"
+                aria-invalid={invalidField === 'title' || undefined}
+                aria-describedby={invalidField === 'title' && formError ? formErrorId : undefined}
+                value={newDocTitle}
+                onCompositionEnd={() => {
+                  lastCompositionEndRef.current = performance.now();
+                }}
+                onChange={e => setNewDocTitle(e.target.value)}
+              />
+              <input
+                ref={slugInputRef}
+                className="input mono"
+                placeholder="slug"
+                aria-label="页面 slug"
+                aria-invalid={invalidField === 'slug' || undefined}
+                aria-describedby={invalidField === 'slug' && formError ? formErrorId : undefined}
+                value={newDocSlug}
+                onCompositionEnd={() => {
+                  lastCompositionEndRef.current = performance.now();
+                }}
+                onChange={e => setNewDocSlug(e.target.value)}
+              />
+              <select
+                className="select"
+                aria-label="所属分组"
+                value={newDocGroup}
+                onChange={e => setNewDocGroup(e.target.value)}
+              >
+                {groups.map(g => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+              {formError ? (
+                <span id={formErrorId} className="field-error" role="alert">
+                  {formError}
+                </span>
+              ) : null}
+              <button type="submit" className="btn btn-primary ux-btn-squish" disabled={saving}>
+                创建
+              </button>
+            </form>
+          ) : (
+            <form
+              className="studio-form"
+              noValidate
+              onSubmit={e => void handleCreateGroup(e)}
+              onKeyDown={e => {
+                if (shouldGuardImeEnter(e)) e.preventDefault();
+              }}
+            >
+              <div className="row-between">
+                <strong style={{fontSize: 12.5}}>新建分组</strong>
+                <button type="button" className="btn btn-icon" aria-label="关闭" onClick={closeCreator}>
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+              <input
+                ref={groupInputRef}
+                className="input"
+                placeholder="分组名"
+                aria-label="分组名称"
+                aria-invalid={invalidField === 'group' || undefined}
+                aria-describedby={invalidField === 'group' && formError ? formErrorId : undefined}
+                value={newGroupName}
+                onCompositionEnd={() => {
+                  lastCompositionEndRef.current = performance.now();
+                }}
+                onChange={e => setNewGroupName(e.target.value)}
+              />
+              {formError ? (
+                <span id={formErrorId} className="field-error" role="alert">
+                  {formError}
+                </span>
+              ) : null}
+              <button type="submit" className="btn btn-primary ux-btn-squish" disabled={saving}>
+                添加
+              </button>
+            </form>
+          )}
+        </div>
+
+        {groups.map(group => (
+          <div key={group.id}>
+            <div className="sidebar-group-title">{group.label}</div>
+            {group.pages.map(p => (
+              <button
+                key={p.doc}
+                type="button"
+                className={`tree-item ${selectedDocId === p.doc ? 'is-selected' : ''}`}
+                onClick={() => setSelectedDocId(p.doc)}
+              >
+                <span className="tree-item-label">{titleByDoc.get(p.doc) ?? p.doc}</span>
+                {p.source ? <Waves size={13} className="muted" aria-label="水流汇入" /> : null}
+              </button>
+            ))}
+          </div>
+        ))}
       </aside>
 
-      <section className="card stack">
+      <section className="studio-canvas" data-user-dirty={isDirty ? 'true' : undefined}>
         {loadingDoc || !docDetail ? (
-          <p className="muted">正在加载文档…</p>
+          <div className="stack" aria-busy="true">
+            <div className="ux-skeleton" style={{height: 24, width: 200}} />
+            <div className="ux-skeleton" style={{height: 280, width: '100%'}} />
+          </div>
         ) : (
           <>
-            <div className="row" style={{justifyContent: 'space-between'}}>
-              <div className="row">
-                <strong>
-                  docs/{docDetail.docId}
+            <div className="doc-toolbar">
+              <div className="row" style={{gap: 10}}>
+                <h1 className="doc-title-path">
+                  {titleByDoc.get(docDetail.docId) ?? docDetail.docId}
+                </h1>
+                <span className="mono muted">
+                  {docDetail.docId}
                   {docDetail.ext}
-                </strong>
-                {docDetail.hasMdxComponents ? <span className="badge warn">MDX 组件保护</span> : null}
-                {anchorCheck.required.length > 0 ? (
-                  <span className={`badge ${anchorCheck.ok ? 'ok' : 'err'}`} data-testid="anchor-health-badge">
-                    {anchorCheck.ok
-                      ? `受保护锚点完整 (${anchorCheck.required.length})`
-                      : `缺失锚点: ${anchorCheck.missing.join(', ')}`}
-                  </span>
-                ) : null}
-                {!mdxCheck.ok ? (
-                  <span className="badge err">MDX 语法错误</span>
-                ) : null}
+                </span>
               </div>
 
-              <div className="row">
-                {isStreamSourced ? (
+              <div className="row" style={{gap: 8}}>
+                {!isStreamSourced ? (
                   <>
-                    {streamOriginUrl ? (
-                      <a className="btn" href={streamOriginUrl} target="_blank" rel="noreferrer">
-                        <ExternalLink size={14} />去原博客编辑
-                      </a>
+                    <div className="segmented" role="group" aria-label="视图模式">
+                      <button
+                        type="button"
+                        className={`segmented-btn ${viewMode === 'edit' ? 'is-active' : ''}`}
+                        onClick={() => setViewMode('edit')}
+                      >
+                        <PenLine size={13} aria-hidden="true" />
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className={`segmented-btn ${viewMode === 'preview' ? 'is-active' : ''}`}
+                        onClick={() => setViewMode('preview')}
+                      >
+                        <Eye size={13} aria-hidden="true" />
+                        预览
+                      </button>
+                      <button
+                        type="button"
+                        className={`segmented-btn ${viewMode === 'split' ? 'is-active' : ''}`}
+                        onClick={() => setViewMode('split')}
+                      >
+                        <Columns2 size={13} aria-hidden="true" />
+                        分屏
+                      </button>
+                    </div>
+
+                    {isDirty ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn ux-btn-squish"
+                          onClick={() => setDraftText(docDetail.raw)}
+                        >
+                          <RotateCcw size={14} aria-hidden="true" />
+                          还原
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-primary ux-btn-squish"
+                          disabled={saving || !mdxCheck.ok || !anchorCheck.ok}
+                          onClick={() => void handleSave()}
+                        >
+                          <Save size={14} aria-hidden="true" />
+                          {saving ? '保存中…' : '保存'}
+                        </button>
+                      </>
                     ) : null}
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      disabled={saving}
-                      onClick={() => void handleRemoveDoc(docDetail.docId, true)}
-                    >
-                      <Trash2 size={14} />移出大河
-                    </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={saving || !mdxCheck.ok || !anchorCheck.ok}
-                    onClick={() => void handleSave()}
-                  >
-                    <Save size={14} />
-                    {saving ? '提交中…' : '保存并提交'}
-                  </button>
+                  <div className="row" style={{gap: 6}} data-testid="stream-readonly-banner">
+                    <span className="row muted mono" style={{gap: 4}}>
+                      <Lock size={13} aria-hidden="true" />
+                      {docDetail.source}
+                    </span>
+                    {streamOriginUrl ? (
+                      <a className="btn btn-subtle ux-btn-squish" href={streamOriginUrl} target="_blank" rel="noreferrer">
+                        <ExternalLink size={14} aria-hidden="true" />
+                        原文编辑
+                      </a>
+                    ) : null}
+                    {confirmRemove ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-danger ux-btn-squish"
+                          disabled={saving}
+                          onClick={() => void handleRemoveDoc(docDetail.docId)}
+                        >
+                          确认移出
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => setConfirmRemove(false)}
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-danger ux-btn-squish"
+                        disabled={saving}
+                        onClick={() => setConfirmRemove(true)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        移出
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
 
-            {isStreamSourced ? (
-              <div className="notice" role="status" data-testid="stream-readonly-banner">
-                <Lock size={14} style={{verticalAlign: '-2px', marginRight: 6}} />
-                <strong>博客是唯一真相源</strong>：本页汇入自 <span className="mono">{docDetail.source}</span>，正文在大河侧保持只读。如需改稿请前往原博客修改，再从「水流收件箱」审稿更新。
+            {!anchorCheck.ok ? (
+              <div className="diag-bar err" role="alert" data-testid="anchor-health-badge">
+                <span className="row">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  缺失受保护锚点：{anchorCheck.missing.join('、')}
+                </span>
               </div>
             ) : null}
 
-            <div className="editor-split">
-              <CodeEditor
-                value={draftText}
-                readOnly={isStreamSourced}
-                onChange={next => setDraftText(next)}
-              />
-              <div
+            {!mdxCheck.ok ? (
+              <div className="diag-bar err" role="alert">
+                <span className="row">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  MDX 语法错误：{mdxCheck.errors[0]?.message ?? '请检查标签闭合'}
+                </span>
+              </div>
+            ) : null}
+
+            {viewMode === 'split' && !isStreamSourced ? (
+              <div className="editor-split">
+                <CodeEditor value={draftText} readOnly={false} onChange={setDraftText} />
+                <article
+                  className="preview-pane"
+                  aria-label="预览"
+                  dangerouslySetInnerHTML={{__html: previewHtml}}
+                />
+              </div>
+            ) : viewMode === 'preview' || isStreamSourced ? (
+              <article
                 className="preview-pane"
-                aria-label="实时预览"
+                aria-label="预览"
                 dangerouslySetInnerHTML={{__html: previewHtml}}
               />
-            </div>
+            ) : (
+              <CodeEditor value={draftText} readOnly={false} onChange={setDraftText} />
+            )}
           </>
         )}
       </section>

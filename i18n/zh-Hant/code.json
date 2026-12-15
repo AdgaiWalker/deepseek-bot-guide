@@ -610,5 +610,17 @@
   },
   "doc.untranslatedNotice": {
     "message": "此頁面尚未翻譯為繁體中文，目前顯示簡體中文原文。"
+  },
+  "doc.license.aria": {
+    "message": "版權與授權聲明"
+  },
+  "doc.license.prefix": {
+    "message": "本作品採用 "
+  },
+  "doc.license.suffix": {
+    "message": " 授權條款。"
+  },
+  "doc.license.grant": {
+    "message": "附加商業授權：我倡導知識的公開流動，本人在此向所有人免費開放本作品的商業使用授權，只需保留署名與原文出處；如被用於詐欺、冒充原作者或惡意侵權，本人保留終止該商業授權的權利。"
   }
 }

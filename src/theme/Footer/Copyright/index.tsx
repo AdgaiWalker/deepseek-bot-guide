@@ -7,6 +7,13 @@ export default function FooterCopyrightWrapper(props: Props) {
   return (
     <div className="footer__meta">
       <FooterCopyright {...props} />
+      <span className="footer__sep-static" aria-hidden="true">·</span>
+      <a
+        href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+        target="_blank"
+        rel="license noopener noreferrer">
+        CC BY-NC-SA 4.0
+      </a>
       <span className="footer__sep" aria-hidden="true">·</span>
       <button
         type="button"

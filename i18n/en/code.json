@@ -610,5 +610,17 @@
   },
   "doc.untranslatedNotice": {
     "message": "This page is not yet translated into English; showing the original Simplified Chinese text."
+  },
+  "doc.license.aria": {
+    "message": "License and commercial grant"
+  },
+  "doc.license.prefix": {
+    "message": "This work is licensed under "
+  },
+  "doc.license.suffix": {
+    "message": ". "
+  },
+  "doc.license.grant": {
+    "message": "Additional commercial grant: I advocate for open knowledge and grant everyone free commercial use of this work, provided attribution and the original source link are kept. I reserve the right to revoke this commercial grant in cases of fraud, impersonation, or malicious infringement."
   }
 }

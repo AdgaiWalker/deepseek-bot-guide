@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {translate} from '@docusaurus/Translate';
 import {useDoc} from '@docusaurus/plugin-content-docs/client';
 import DocContent from '@theme-original/DocItem/Content';
 import type {Props} from '@theme/DocItem/Content';
@@ -39,5 +40,26 @@ export default function Article(props: Props) {
       save();
     };
   }, [doc]);
-  return <DocContent {...props} />;
+  return (
+    <>
+      <DocContent {...props} />
+      <aside className="doc-license" aria-label={translate({id: 'doc.license.aria', message: '版权与授权声明'})}>
+        <p>
+          {translate({id: 'doc.license.prefix', message: '本作品采用 '})}
+          <a
+            href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+            target="_blank"
+            rel="license noopener noreferrer">
+            CC BY-NC-SA 4.0
+          </a>
+          {translate({id: 'doc.license.suffix', message: ' 许可协议。'})}
+          {translate({
+            id: 'doc.license.grant',
+            message:
+              '附加商业授权：我倡导知识的公开流动，本人在此向所有人免费开放本作品的商业使用授权，只需保留署名与原文出处；如被用于欺诈、冒充原作者或恶意侵权，本人保留终止该商业授权的权利。',
+          })}
+        </p>
+      </aside>
+    </>
+  );
 }

@@ -610,5 +610,17 @@
   },
   "doc.untranslatedNotice": {
     "message": "Esta página aún no está traducida al español; se muestra el texto original en chino simplificado."
+  },
+  "doc.license.aria": {
+    "message": "Licencia y autorización comercial"
+  },
+  "doc.license.prefix": {
+    "message": "Esta obra está bajo la licencia "
+  },
+  "doc.license.suffix": {
+    "message": ". "
+  },
+  "doc.license.grant": {
+    "message": "Autorización comercial adicional: defiendo el acceso abierto al conocimiento y concedo a cualquier persona permiso gratuito para uso comercial de esta obra, siempre que se mantenga la atribución y el enlace a la fuente original. Me reservo el derecho de revocar esta autorización comercial en casos de fraude, suplantación o infracción maliciosa."
   }
 }

@@ -5,7 +5,7 @@ import {compileStreamArticleToRiverMd} from '@stream-river/core';
 import {ArrowLeft, Check, Code2, RefreshCw, ShieldAlert} from 'lucide-react';
 import {studioApi, type StudioRepoState} from '../api.ts';
 import type {IngestCandidate} from './StreamsInboxView.tsx';
-import {listEditableGroups} from './TreeDocsView.tsx';
+import {listEditableGroups} from '../tree-ops.ts';
 
 export function IngestWorkbench({
   state,

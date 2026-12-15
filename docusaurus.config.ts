@@ -49,6 +49,7 @@ const config: Config = {
     ],
   ],
   themeConfig: {
+    image: 'img/og-card.png',
     colorMode: {respectPrefersColorScheme: true},
     navbar: {
       title: navbar.title,

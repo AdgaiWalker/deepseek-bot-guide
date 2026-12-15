@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useState} from 'react';
 import {Activity, FileText, Globe, Inbox, LogIn, LogOut, RefreshCw, X} from 'lucide-react';
 import {
   getStoredSessionToken,
@@ -9,10 +9,12 @@ import {
   type StudioUser,
 } from './api.ts';
 import {useRiverEmbedBridge} from './embed/useRiverEmbedBridge.ts';
-import {DeploysView} from './views/DeploysView.tsx';
-import {IngestWorkbench} from './views/IngestWorkbench.tsx';
-import {StreamsInboxView, type IngestCandidate} from './views/StreamsInboxView.tsx';
-import {TreeDocsView} from './views/TreeDocsView.tsx';
+import type {IngestCandidate} from './views/StreamsInboxView.tsx';
+
+const DeploysView = lazy(() => import('./views/DeploysView.tsx').then(m => ({default: m.DeploysView})));
+const IngestWorkbench = lazy(() => import('./views/IngestWorkbench.tsx').then(m => ({default: m.IngestWorkbench})));
+const StreamsInboxView = lazy(() => import('./views/StreamsInboxView.tsx').then(m => ({default: m.StreamsInboxView})));
+const TreeDocsView = lazy(() => import('./views/TreeDocsView.tsx').then(m => ({default: m.TreeDocsView})));
 
 type TabKey = 'docs' | 'inbox' | 'deploys';
 
@@ -272,35 +274,46 @@ export function App() {
               GitHub 登录
             </button>
           </section>
-        ) : candidate ? (
-          <IngestWorkbench
-            state={state}
-            candidate={candidate}
-            onBack={() => setCandidate(null)}
-            onSynced={payload => {
-              notifySynced(payload);
-              setCandidate(null);
-              setTab('docs');
-            }}
-            onReload={loadAll}
-            onStatus={setStatus}
-          />
-        ) : tab === 'docs' ? (
-          <TreeDocsView
-            state={state}
-            onReload={loadAll}
-            onStatus={setStatus}
-            onWideChange={setWideEditor}
-          />
-        ) : tab === 'inbox' ? (
-          <StreamsInboxView
-            state={state}
-            onReload={loadAll}
-            onSelectIngest={c => setCandidate(c)}
-            onStatus={setStatus}
-          />
         ) : (
-          <DeploysView state={state} />
+          <Suspense
+            fallback={
+              <div className="studio-canvas stack" aria-busy="true">
+                <div className="ux-skeleton" style={{height: 28, width: 180}} />
+                <div className="ux-skeleton" style={{height: 220, width: '100%'}} />
+              </div>
+            }
+          >
+            {candidate ? (
+              <IngestWorkbench
+                state={state}
+                candidate={candidate}
+                onBack={() => setCandidate(null)}
+                onSynced={payload => {
+                  notifySynced(payload);
+                  setCandidate(null);
+                  setTab('docs');
+                }}
+                onReload={loadAll}
+                onStatus={setStatus}
+              />
+            ) : tab === 'docs' ? (
+              <TreeDocsView
+                state={state}
+                onReload={loadAll}
+                onStatus={setStatus}
+                onWideChange={setWideEditor}
+              />
+            ) : tab === 'inbox' ? (
+              <StreamsInboxView
+                state={state}
+                onReload={loadAll}
+                onSelectIngest={c => setCandidate(c)}
+                onStatus={setStatus}
+              />
+            ) : (
+              <DeploysView state={state} />
+            )}
+          </Suspense>
         )}
       </main>
     </div>

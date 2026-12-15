@@ -236,7 +236,11 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       allowHeaders: ['Authorization', 'Content-Type'],
       maxAge: 600,
     });
-    return middleware(c, next);
+    await middleware(c, next);
+    c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('X-Robots-Tag', 'noindex, nofollow');
   });
 
   const getGateway = (env: ReturnType<typeof resolveEnv>): RepoGateway => {

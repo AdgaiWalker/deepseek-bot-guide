@@ -131,7 +131,7 @@ export default function Home() {
   }
 
   return (
-    <Layout noFooter wrapperClassName={s.page}>
+    <Layout noFooter description={tagline} wrapperClassName={s.page}>
       <main id="world" className={s.world} data-sky={sky} data-auto={story.auto} onClickCapture={story.rememberVisit}
         data-full={full} data-ready={loaded} data-view={view} data-plain={view === 'plain'}>
         <div aria-hidden="true" className={s.sky} />

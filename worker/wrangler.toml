@@ -1,6 +1,22 @@
 name = "goodloop-studio-api"
 main = "src/index.ts"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-12-15"
+compatibility_flags = ["nodejs_compat"]
+
+[[routes]]
+pattern = "studio.goodloop.si"
+custom_domain = true
+
+[assets]
+directory = "../studio/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
 
 [vars]
 GITHUB_REPO_OWNER = "AdgaiWalker"

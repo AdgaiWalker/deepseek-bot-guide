@@ -63,16 +63,62 @@ function renderPopupCallbackHtml(studioOrigin: string, token: string): string {
   const safeOrigin = JSON.stringify(studioOrigin);
   const safeToken = JSON.stringify(token);
   return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>Goodloop Studio 登录完成</title></head>
-<body><p>登录完成，正在返回 Goodloop Studio…</p>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Goodloop Studio 登录完成</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#111;background:#fafafa}a.btn{display:inline-block;margin-top:12px;padding:8px 14px;border-radius:8px;background:#111;color:#fff;text-decoration:none}</style>
+</head>
+<body><p id="msg">登录完成，正在返回 Goodloop Studio…</p>
+<div id="fallback" style="display:none">
+  <p>已获得登录会话，请直接进入独立 Studio：</p>
+  <a class="btn" id="openStudio" href="#">直接进入独立 Studio</a>
+</div>
 <script>
-try {
-  if (window.opener) {
-    window.opener.postMessage({ type: 'studio:auth-complete', token: ${safeToken} }, ${safeOrigin});
+(function () {
+  var studioOrigin = ${safeOrigin};
+  var token = ${safeToken};
+  var delivered = false;
+  try {
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage({ type: 'studio:auth-complete', token: token }, studioOrigin);
+      delivered = true;
+    }
+  } catch (e) {}
+  var bc = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel('goodloop-studio-auth');
+      bc.onmessage = function (ev) {
+        if (ev && ev.data && ev.data.type === 'studio:auth-ack') {
+          delivered = true;
+          try { bc.close(); } catch (e) {}
+          window.close();
+        }
+      };
+      bc.postMessage({ type: 'studio:auth-complete', token: token });
+    }
+  } catch (e) {}
+  if (delivered) {
+    setTimeout(function () {
+      try { if (bc) bc.close(); } catch (e) {}
+      window.close();
+    }, 150);
+    return;
   }
-} finally {
-  window.close();
-}
+  setTimeout(function () {
+    if (delivered) return;
+    try { if (bc) bc.close(); } catch (e) {}
+    try { window.sessionStorage.setItem('goodloop_studio_session_jwe', token); } catch (e) {}
+    var link = document.getElementById('openStudio');
+    if (link) {
+      link.setAttribute('href', studioOrigin);
+      link.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        window.location.replace(studioOrigin);
+      });
+    }
+    var fb = document.getElementById('fallback');
+    if (fb) fb.style.display = 'block';
+  }, 600);
+})();
 </script></body></html>`;
 }
 

@@ -67,6 +67,10 @@ export function App() {
   }, [loadAll]);
 
   useEffect(() => {
+    const acceptToken = (token: string) => {
+      setStoredSessionToken(token);
+      void loadAll();
+    };
     const onAuthMessage = (event: MessageEvent) => {
       let expectedAuthOrigin = window.location.origin;
       const apiBase = resolveApiBase();
@@ -80,12 +84,35 @@ export function App() {
       if (event.origin !== expectedAuthOrigin) return;
       const data = event.data as {type?: string; token?: string} | null;
       if (data?.type === 'studio:auth-complete' && typeof data.token === 'string') {
-        setStoredSessionToken(data.token);
-        void loadAll();
+        acceptToken(data.token);
       }
     };
     window.addEventListener('message', onAuthMessage);
-    return () => window.removeEventListener('message', onAuthMessage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('goodloop-studio-auth');
+        bc.onmessage = event => {
+          const data = event.data as {type?: string; token?: string} | null;
+          if (data?.type === 'studio:auth-complete' && typeof data.token === 'string') {
+            bc?.postMessage({type: 'studio:auth-ack'});
+            acceptToken(data.token);
+          }
+        };
+      } catch {
+        bc = null;
+      }
+    }
+
+    return () => {
+      window.removeEventListener('message', onAuthMessage);
+      try {
+        bc?.close();
+      } catch {
+        // ignore close errors
+      }
+    };
   }, [loadAll]);
 
   const handleLogin = async () => {

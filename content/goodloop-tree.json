@@ -33,6 +33,10 @@
             },
             {
               "doc": "install"
+            },
+            {
+              "doc": "bot",
+              "source": "iwalk:bot"
             }
           ]
         },

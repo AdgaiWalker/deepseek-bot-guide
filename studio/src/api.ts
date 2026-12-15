@@ -131,7 +131,9 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 export const studioApi = {
   me: () => apiFetch<StudioUser>('/api/auth/me'),
   pollAuthHandshake: (handshake: string) =>
-    apiFetch<{status: 'pending' | 'ready'; token?: string}>(`/api/auth/poll?handshake=${encodeURIComponent(handshake)}`),
+    apiFetch<{status: 'pending' | 'ready' | 'denied'; token?: string; message?: string}>(
+      `/api/auth/poll?handshake=${encodeURIComponent(handshake)}`,
+    ),
   logout: () => apiFetch<void>('/api/auth/logout', {method: 'POST'}),
   getState: () => apiFetch<StudioRepoState>('/api/repo/state'),
   getDoc: (docId: string) => apiFetch<StudioDocDetail>(`/api/repo/doc/${encodeURIComponent(docId)}`),

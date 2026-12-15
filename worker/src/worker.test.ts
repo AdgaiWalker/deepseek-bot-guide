@@ -178,20 +178,25 @@ test('worker: confirm 门禁、MDX 语法预检、受保护锚点拦截与双轨
   assert.equal(commitBody.compiled.stats.demotedHeadings, 1);
   assert.equal(calls[0]?.plan.upsert[0]?.path, 'docs/bot.md');
 
-  // 6. External collaborator -> PR mode
-  const rPr = await app.request('/api/repo/mutate', {
-    method: 'POST',
-    headers: {Authorization: `Bearer ${guestToken}`, 'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      confirm: true,
-      action: 'save_doc',
-      docId: 'tools',
-      ext: '.md',
-      content: '# 工具\n\n协作补充。',
-    }),
-  });
-  assert.equal(rPr.status, 200);
-  assert.equal(((await rPr.json()) as {mode: string}).mode, 'pr');
+  // 6. External non-collaborator (canPush: false) -> Fail-Closed 403 across all endpoints
+  for (const [method, path, body] of [
+    ['GET', '/api/auth/me', undefined],
+    ['GET', '/api/repo/state', undefined],
+    ['POST', '/api/streams/scan', JSON.stringify({})],
+    ['POST', '/api/streams/preview', JSON.stringify({url: 'https://www.iwalk.pro/posts/bot/portable.md'})],
+    ['POST', '/api/repo/mutate', JSON.stringify({confirm: true, action: 'save_doc', docId: 'tools', ext: '.md', content: '# 工具'})],
+  ] as const) {
+    const denied = await app.request(path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${guestToken}`,
+        ...(body ? {'Content-Type': 'application/json'} : {}),
+      },
+      ...(body ? {body} : {}),
+    });
+    assert.equal(denied.status, 403, `${method} ${path} must reject canPush=false with 403`);
+    assert.equal(((await denied.json()) as {code: string}).code, 'forbidden');
+  }
 });
 
 test('worker: /api/streams/scan 严格拦截 SSRF 内网地址', async () => {
@@ -399,4 +404,44 @@ test('worker: 跨站 iframe 一次性登录握手 /api/auth/poll 严守一次消
   const replayPoll = await app.request(`/api/auth/poll?handshake=${handshake}`);
   assert.equal(replayPoll.status, 200);
   assert.equal(((await replayPoll.json()) as {status: string}).status, 'pending');
+});
+
+test('worker: 非仓库协作者 OAuth 回调直接 403 拒签发会话，并通过 /api/auth/poll 返回 denied', async () => {
+  const {gateway} = makeMockGateway();
+  gateway.getUserAndPermissions = async () => ({login: 'stranger', avatarUrl: '', canPush: false});
+  const mockFetch = (async () =>
+    new Response(JSON.stringify({access_token: 'stranger-token'}), {
+      status: 200,
+      headers: {'Content-Type': 'application/json'},
+    })) as typeof fetch;
+
+  const app = createStudioApp({
+    gateway,
+    fetchImpl: mockFetch,
+    envOverride: {
+      SESSION_SECRET: TEST_SECRET,
+      GITHUB_CLIENT_ID: 'cid',
+      GITHUB_CLIENT_SECRET: 'csec',
+    },
+  });
+
+  const handshake = 'b'.repeat(64);
+  const cb = await app.request('/api/auth/callback?code=abc&state=st1', {
+    headers: {Cookie: `gl_oauth_state=st1; gl_oauth_handshake=${handshake}`},
+  });
+  assert.equal(cb.status, 403);
+  const html = await cb.text();
+  assert(html.includes('@stranger'));
+  assert(html.includes('studio:auth-denied'));
+  assert(!html.includes('studio:auth-complete'));
+
+  const poll = await app.request(`/api/auth/poll?handshake=${handshake}`);
+  assert.equal(poll.status, 200);
+  const pollJson = (await poll.json()) as {status: string; message?: string};
+  assert.equal(pollJson.status, 'denied');
+  assert(pollJson.message?.includes('@stranger'));
+
+  // 一次消费后清空
+  const poll2 = await app.request(`/api/auth/poll?handshake=${handshake}`);
+  assert.equal(((await poll2.json()) as {status: string}).status, 'pending');
 });

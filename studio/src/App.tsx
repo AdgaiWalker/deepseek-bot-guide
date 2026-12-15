@@ -86,12 +86,22 @@ export function App() {
     }
     try {
       const [me, repoState] = await Promise.all([studioApi.me(), studioApi.getState()]);
+      if (!me.canPush) {
+        setStoredSessionToken(null);
+        setUser(null);
+        setState(null);
+        setStatus({tone: 'err', text: '当前账号未获得 Goodloop 仓库编辑权限'});
+        return;
+      }
       setUser(me);
       setState(repoState);
-    } catch {
+    } catch (err) {
       setStoredSessionToken(null);
       setUser(null);
       setState(null);
+      if (err instanceof Error && err.message.includes('协作者')) {
+        setStatus({tone: 'err', text: err.message});
+      }
     } finally {
       setBooting(false);
     }
@@ -110,6 +120,17 @@ export function App() {
     [loadAll, stopHandshakePoll],
   );
 
+  const rejectAuth = useCallback(
+    (message?: string) => {
+      stopHandshakePoll();
+      setStoredSessionToken(null);
+      setUser(null);
+      setState(null);
+      setStatus({tone: 'err', text: message || '当前账号未获得 Goodloop 仓库编辑权限'});
+    },
+    [stopHandshakePoll],
+  );
+
   useEffect(() => {
     const onAuthMessage = (event: MessageEvent) => {
       let expectedAuthOrigin = window.location.origin;
@@ -122,9 +143,11 @@ export function App() {
         }
       }
       if (event.origin !== expectedAuthOrigin) return;
-      const data = event.data as {type?: string; token?: string} | null;
+      const data = event.data as {type?: string; token?: string; message?: string} | null;
       if (data?.type === 'studio:auth-complete' && typeof data.token === 'string') {
         acceptToken(data.token);
+      } else if (data?.type === 'studio:auth-denied') {
+        rejectAuth(data.message);
       }
     };
     window.addEventListener('message', onAuthMessage);
@@ -134,10 +157,12 @@ export function App() {
       try {
         bc = new BroadcastChannel('goodloop-studio-auth');
         bc.onmessage = event => {
-          const data = event.data as {type?: string; token?: string} | null;
+          const data = event.data as {type?: string; token?: string; message?: string} | null;
           if (data?.type === 'studio:auth-complete' && typeof data.token === 'string') {
             bc?.postMessage({type: 'studio:auth-ack'});
             acceptToken(data.token);
+          } else if (data?.type === 'studio:auth-denied') {
+            rejectAuth(data.message);
           }
         };
       } catch {
@@ -154,7 +179,7 @@ export function App() {
         // ignore close errors
       }
     };
-  }, [acceptToken, stopHandshakePoll]);
+  }, [acceptToken, rejectAuth, stopHandshakePoll]);
 
   const startHandshakePoll = useCallback(
     (handshake: string) => {
@@ -171,6 +196,10 @@ export function App() {
             acceptToken(res.token);
             return;
           }
+          if (res.status === 'denied') {
+            rejectAuth(res.message);
+            return;
+          }
         } catch {
           // ignore transient poll errors and retry until timeout
         }
@@ -180,7 +209,7 @@ export function App() {
       };
       pollTimerRef.current = window.setTimeout(() => void tick(), 1200);
     },
-    [acceptToken, stopHandshakePoll],
+    [acceptToken, rejectAuth, stopHandshakePoll],
   );
 
   const handleLogin = async () => {

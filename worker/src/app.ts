@@ -68,6 +68,37 @@ function getBearerToken(authHeader: string | undefined): string | null {
   return m?.[1]?.trim() || null;
 }
 
+function renderPopupDeniedHtml(studioOrigin: string, login: string): string {
+  const safeOrigin = JSON.stringify(studioOrigin);
+  const message = `当前 GitHub 账号（@${login}）未获得 Goodloop 仓库编辑权限。如需协作，请联系管理员在 GitHub Collaborators 中添加。`;
+  const safeMsg = JSON.stringify(message);
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>无编辑权限 · Goodloop Studio</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#111;background:#fafafa;line-height:1.6}h1{font-size:18px;margin:0 0 8px}p{margin:0;color:#525252;font-size:14px}</style>
+</head>
+<body>
+  <h1>无编辑权限</h1>
+  <p>${message.replace(/</g, '&lt;')}</p>
+<script>
+(function () {
+  var studioOrigin = ${safeOrigin};
+  var msg = ${safeMsg};
+  try {
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage({ type: 'studio:auth-denied', message: msg }, studioOrigin);
+    }
+  } catch (e) {}
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      var bc = new BroadcastChannel('goodloop-studio-auth');
+      bc.postMessage({ type: 'studio:auth-denied', message: msg });
+      setTimeout(function () { try { bc.close(); } catch (e) {} }, 150);
+    }
+  } catch (e) {}
+})();
+</script></body></html>`;
+}
+
 function renderPopupCallbackHtml(studioOrigin: string, token: string, hasHandshake = false): string {
   const safeOrigin = JSON.stringify(studioOrigin);
   const safeToken = JSON.stringify(token);
@@ -294,15 +325,24 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     });
   };
 
-  const requireSession = async (c: {
+  type SessionAuthResult =
+    | {ok: true; session: StudioSessionPayload}
+    | {ok: false; status: 401 | 403; code: 'unauthorized' | 'forbidden'; message: string};
+
+  const requireAuthorizedSession = async (c: {
     req: {header: (name: string) => string | undefined};
     env: WorkerEnv;
-  }): Promise<StudioSessionPayload | null> => {
+  }): Promise<SessionAuthResult> => {
     const env = resolveEnv(c.env, options?.envOverride);
-    if (!env.SESSION_SECRET) return null;
+    if (!env.SESSION_SECRET) return {ok: false, status: 401, code: 'unauthorized', message: '未登录'};
     const token = getBearerToken(c.req.header('Authorization'));
-    if (!token) return null;
-    return unsealSession(token, env.SESSION_SECRET);
+    if (!token) return {ok: false, status: 401, code: 'unauthorized', message: '未登录'};
+    const session = await unsealSession(token, env.SESSION_SECRET);
+    if (!session) return {ok: false, status: 401, code: 'unauthorized', message: '未登录'};
+    if (session.canPush !== true) {
+      return {ok: false, status: 403, code: 'forbidden', message: '仅限 Goodloop 仓库协作者访问'};
+    }
+    return {ok: true, session};
   };
 
   // 1. GET /api/auth/login
@@ -313,6 +353,13 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (env.DEV_AUTH_ENABLED === 'true') {
       const gw = getGateway(env);
       const user = await gw.getUserAndPermissions('dev-local-token');
+      if (!user.canPush) {
+        if (handshake) await putHandshakeToken(env, handshake, `denied:${user.login}`);
+        if (c.req.query('mode') === 'json') {
+          return c.json({code: 'forbidden', message: `当前 GitHub 账号（@${user.login}）未获得 Goodloop 仓库编辑权限`}, 403);
+        }
+        return c.html(renderPopupDeniedHtml(env.STUDIO_ORIGIN, user.login), 403);
+      }
       const token = await sealSession(
         {login: user.login, avatarUrl: user.avatarUrl, accessToken: 'dev-local-token', canPush: user.canPush},
         env.SESSION_SECRET,
@@ -380,6 +427,14 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     }
     const gw = getGateway(env);
     const user = await gw.getUserAndPermissions(tokenJson.access_token);
+    c.header('Set-Cookie', 'gl_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
+    c.header('Set-Cookie', 'gl_oauth_handshake=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
+    if (!user.canPush) {
+      if (handshake) {
+        await putHandshakeToken(env, handshake, `denied:${user.login}`);
+      }
+      return c.html(renderPopupDeniedHtml(env.STUDIO_ORIGIN, user.login), 403);
+    }
     const sealed = await sealSession(
       {
         login: user.login,
@@ -392,8 +447,6 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (handshake) {
       await putHandshakeToken(env, handshake, sealed);
     }
-    c.header('Set-Cookie', 'gl_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
-    c.header('Set-Cookie', 'gl_oauth_handshake=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
     return c.html(renderPopupCallbackHtml(env.STUDIO_ORIGIN, sealed, Boolean(handshake)));
   });
 
@@ -405,17 +458,25 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (!HANDSHAKE_RE.test(handshake)) {
       return c.json({code: 'invalid-handshake', message: '非法登录握手凭据'}, 400);
     }
-    const token = await takeHandshakeToken(env, handshake);
-    if (!token) {
+    const value = await takeHandshakeToken(env, handshake);
+    if (!value) {
       return c.json({status: 'pending'});
     }
-    return c.json({status: 'ready', token});
+    if (value.startsWith('denied:')) {
+      const login = value.slice('denied:'.length);
+      return c.json({
+        status: 'denied',
+        message: `当前 GitHub 账号（@${login}）未获得 Goodloop 仓库编辑权限`,
+      });
+    }
+    return c.json({status: 'ready', token: value});
   });
 
   // 3. GET /api/auth/me
   app.get('/api/auth/me', async c => {
-    const session = await requireSession(c);
-    if (!session) return c.json({code: 'unauthorized', message: '未登录'}, 401);
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
+    const {session} = auth;
     const env = resolveEnv(c.env, options?.envOverride);
     return c.json({
       login: session.login,
@@ -431,17 +492,17 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
 
   // 5. GET /api/repo/state
   app.get('/api/repo/state', async c => {
-    const session = await requireSession(c);
-    if (!session) return c.json({code: 'unauthorized', message: '未登录'}, 401);
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
     const env = resolveEnv(c.env, options?.envOverride);
-    const state = await getGateway(env).getRepoState(session.accessToken);
+    const state = await getGateway(env).getRepoState(auth.session.accessToken);
     return c.json({...state, protectedAnchors: PROTECTED_ANCHORS});
   });
 
   // 6. GET /api/repo/doc/:docId
   app.get('/api/repo/doc/:docId', async c => {
-    const session = await requireSession(c);
-    if (!session) return c.json({code: 'unauthorized', message: '未登录'}, 401);
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
     const docId = decodeURIComponent(c.req.param('docId'));
     if (!DOC_ID_RE.test(docId) || docId.includes('..')) {
       return c.json({code: 'invalid-doc-id', message: `非法文档 ID：${docId}`}, 400);
@@ -449,8 +510,8 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     const env = resolveEnv(c.env, options?.envOverride);
     const gw = getGateway(env);
     const [doc, state] = await Promise.all([
-      gw.getDoc(session.accessToken, docId),
-      gw.getRepoState(session.accessToken),
+      gw.getDoc(auth.session.accessToken, docId),
+      gw.getRepoState(auth.session.accessToken),
     ]);
     if (!doc) return c.json({code: 'doc-not-found', message: `找不到文档：${docId}`}, 404);
     const slot = findPageSourceInTree(state.tree as unknown as GoodloopTree, docId);
@@ -464,8 +525,9 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
 
   // 7. POST /api/streams/scan
   app.post('/api/streams/scan', async c => {
-    const session = await requireSession(c);
-    if (!session) return c.json({code: 'unauthorized', message: '未登录'}, 401);
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
+    const {session} = auth;
     const env = resolveEnv(c.env, options?.envOverride);
     const body = (await c.req.json().catch(() => ({}))) as {manifestUrls?: string[]};
     const state = await getGateway(env).getRepoState(session.accessToken);
@@ -515,8 +577,8 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
 
   // 7b. POST /api/streams/preview (server-side SSRF-guarded fetch so non-CORS external blogs preview cleanly)
   app.post('/api/streams/preview', async c => {
-    const session = await requireSession(c);
-    if (!session) return c.json({code: 'unauthorized', message: '未登录'}, 401);
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
     const body = (await c.req.json().catch(() => null)) as {url?: string} | null;
     const url = typeof body?.url === 'string' ? body.url.trim() : '';
     if (!url) return c.json({code: 'invalid-payload', message: '缺少上游正文地址'}, 400);
@@ -538,8 +600,9 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
 
   // 8. POST /api/repo/mutate
   app.post('/api/repo/mutate', async c => {
-    const session = await requireSession(c);
-    if (!session) return c.json({code: 'unauthorized', message: '未登录'}, 401);
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
+    const {session} = auth;
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || body.confirm !== true) {
       return c.json({code: 'confirm-required', message: '危险写操作必须显式传 confirm: true'}, 400);

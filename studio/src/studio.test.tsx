@@ -214,4 +214,29 @@ describe('Goodloop Studio iframe handoff + handshake login', () => {
     stateSpy.mockRestore();
     setStoredSessionToken(null);
   });
+
+  it('非仓库协作者握手返回 denied 时保持未登录并展示拒绝提示', async () => {
+    setStoredSessionToken(null);
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue({closed: false} as Window);
+    const pollSpy = vi.spyOn(studioApi, 'pollAuthHandshake').mockResolvedValue({
+      status: 'denied',
+      message: '当前 GitHub 账号（@stranger）未获得 Goodloop 仓库编辑权限',
+    });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', {name: /GitHub 登录/})).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', {name: /GitHub 登录/}));
+
+    await waitFor(
+      () => {
+        expect(screen.getByRole('status').textContent).toContain('@stranger');
+      },
+      {timeout: 3000},
+    );
+    expect(screen.getByRole('button', {name: /GitHub 登录/})).toBeTruthy();
+
+    openSpy.mockRestore();
+    pollSpy.mockRestore();
+    setStoredSessionToken(null);
+  });
 });

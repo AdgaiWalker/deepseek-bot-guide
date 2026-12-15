@@ -215,3 +215,157 @@ test('worker: /api/streams/scan 严格拦截 SSRF 内网地址', async () => {
   assert(data.errors[0]!.error.includes('ssrf-'));
   assert(data.errors[1]!.error.includes('ssrf-'));
 });
+
+test('worker: ingest 持久化 sourceSha256，后续 scan 准确识别上游更新；preview 代理拦截 SSRF；支持 JSON Feed 1.1', async () => {
+  const {gateway, calls} = makeMockGateway();
+  let latestTree: Record<string, unknown> | null = null;
+  const origGetState = gateway.getRepoState.bind(gateway);
+  gateway.getRepoState = async token => {
+    const base = await origGetState(token);
+    return latestTree ? {...base, tree: latestTree} : base;
+  };
+
+  let remoteSha = 'sha256:' + 'a'.repeat(64);
+  const mockFetch = (async (input: string | URL | Request) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === 'https://www.iwalk.pro/.well-known/river.json') {
+      return new Response(
+        JSON.stringify({
+          contract: 'stream-river/v1',
+          role: 'stream',
+          stream: {
+            id: 'iwalk',
+            name: 'Walker · Dora',
+            origin: 'https://www.iwalk.pro',
+            manifestUrl: 'https://www.iwalk.pro/.well-known/river.json',
+            postUrlTemplate: 'https://www.iwalk.pro/posts/{slug}',
+          },
+          items: [
+            {
+              slug: 'bot',
+              title: '个人 BOT 技术栈',
+              summary: 's',
+              url: 'https://www.iwalk.pro/posts/bot',
+              rawMdUrl: 'https://www.iwalk.pro/posts/bot/index.md',
+              contentUrl: 'https://www.iwalk.pro/posts/bot/portable.md',
+              contentFormat: 'portable-markdown/v1',
+              contentSha256: remoteSha,
+              sha256: remoteSha,
+              lang: 'zh-CN',
+              date: '2026-12-01',
+              updated: '2026-12-15',
+              tags: [],
+              citable: true,
+            },
+          ],
+        }),
+        {status: 200, headers: {'Content-Type': 'application/json'}},
+      );
+    }
+    if (url === 'https://alice.example.com/feed.json') {
+      return new Response(
+        JSON.stringify({
+          version: 'https://jsonfeed.org/version/1.1',
+          title: 'Alice Notes',
+          items: [
+            {
+              id: 'https://alice.example.com/blog/hello',
+              url: 'https://alice.example.com/blog/hello',
+              title: 'Hello River',
+              content_text: 'Line 1\nLine 2',
+              date_published: '2026-12-15T00:00:00Z',
+            },
+          ],
+        }),
+        {status: 200, headers: {'Content-Type': 'application/feed+json'}},
+      );
+    }
+    if (url === 'https://www.iwalk.pro/posts/bot/portable.md') {
+      return new Response('# 1、底座\n第一行\n第二行', {status: 200, headers: {'Content-Type': 'text/markdown'}});
+    }
+    return new Response('not found', {status: 404});
+  }) as typeof fetch;
+
+  const app = createStudioApp({
+    gateway,
+    fetchImpl: mockFetch,
+    envOverride: {SESSION_SECRET: TEST_SECRET},
+  });
+  const token = await sealSession(
+    {login: 'dora', avatarUrl: '', accessToken: 't1', canPush: true},
+    TEST_SECRET,
+  );
+
+  // 1. Ingest writes sourceSha256 into goodloop-tree.json
+  const rIngest = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'ingest_stream_item',
+      streamId: 'iwalk',
+      slug: 'bot',
+      title: '个人 BOT 技术栈',
+      groupId: 'tools',
+      streamOrigin: 'https://www.iwalk.pro',
+      format: 'portable-markdown/v1',
+      sourceSha256: remoteSha,
+      rawContent: '正文 v1',
+    }),
+  });
+  assert.equal(rIngest.status, 200);
+  const treeUpsert = calls[0]?.plan.upsert.find(u => u.path === 'content/goodloop-tree.json');
+  assert(treeUpsert);
+  latestTree = JSON.parse(treeUpsert.content) as Record<string, unknown>;
+  assert(treeUpsert.content.includes(remoteSha));
+
+  // 2. Scan with same SHA -> 0 updates
+  const rScanSame = await app.request('/api/streams/scan', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({}),
+  });
+  assert.equal(rScanSame.status, 200);
+  const sameData = (await rScanSame.json()) as {updatedItems: unknown[]};
+  assert.equal(sameData.updatedItems.length, 0);
+
+  // 3. Scan after upstream SHA changes -> detects updatedItems[0]
+  remoteSha = 'sha256:' + 'b'.repeat(64);
+  const rScanUpdated = await app.request('/api/streams/scan', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({}),
+  });
+  assert.equal(rScanUpdated.status, 200);
+  const updatedData = (await rScanUpdated.json()) as {updatedItems: Array<{update: {doc: string; groupId: string}}>};
+  assert.equal(updatedData.updatedItems.length, 1);
+  assert.equal(updatedData.updatedItems[0]?.update.doc, 'bot');
+  assert.equal(updatedData.updatedItems[0]?.update.groupId, 'tools');
+
+  // 4. Preview proxy: allows public HTTPS, rejects loopback SSRF
+  const rPrevOk = await app.request('/api/streams/preview', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({url: 'https://www.iwalk.pro/posts/bot/portable.md'}),
+  });
+  assert.equal(rPrevOk.status, 200);
+  assert(((await rPrevOk.json()) as {content: string}).content.includes('第一行'));
+
+  const rPrevSsrf = await app.request('/api/streams/preview', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({url: 'https://127.0.0.1/secret.md'}),
+  });
+  assert.equal(rPrevSsrf.status, 400);
+
+  // 5. JSON Feed 1.1 adaptation
+  const rJsonFeed = await app.request('/api/streams/scan', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({manifestUrls: ['https://alice.example.com/feed.json']}),
+  });
+  assert.equal(rJsonFeed.status, 200);
+  const jfData = (await rJsonFeed.json()) as {newItems: Array<{item: {slug: string; title: string}}>};
+  assert.equal(jfData.newItems.length, 1);
+  assert.equal(jfData.newItems[0]?.item.title, 'Hello River');
+});

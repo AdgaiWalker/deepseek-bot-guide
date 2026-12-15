@@ -36,7 +36,8 @@
             },
             {
               "doc": "bot",
-              "source": "iwalk:bot"
+              "source": "iwalk:bot",
+              "sourceSha256": "sha256:a58bf08a88b1d56be7f368cb861384fc5f7e3eb6b285243988322930646dab40"
             }
           ]
         },

@@ -1,8 +1,8 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import DOMPurify from 'dompurify';
 import {marked} from 'marked';
 import {compileStreamArticleToRiverMd} from '@stream-river/core';
-import {ArrowLeft, Check, Code2, ShieldAlert} from 'lucide-react';
+import {ArrowLeft, Check, Code2, RefreshCw, ShieldAlert} from 'lucide-react';
 import {studioApi, type StudioRepoState} from '../api.ts';
 import type {IngestCandidate} from './StreamsInboxView.tsx';
 import {listEditableGroups} from './TreeDocsView.tsx';
@@ -23,16 +23,33 @@ export function IngestWorkbench({
   onStatus: (msg: {tone: 'ok' | 'err'; text: string}) => void;
 }) {
   const groups = useMemo(() => listEditableGroups(state), [state]);
-  const [groupId, setGroupId] = useState(() => groups[0]?.id ?? 'tools');
-  const [docId, setDocId] = useState(candidate?.slug ?? '');
+  const [groupId, setGroupId] = useState(() => candidate?.existingGroupId || groups[0]?.id || 'tools');
+  const [docId, setDocId] = useState(candidate?.existingDocId || candidate?.slug || '');
   const [rawContent, setRawContent] = useState(candidate?.rawContent ?? '');
   const [showSource, setShowSource] = useState(false);
   const [loadingUpstream, setLoadingUpstream] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const loadUpstream = useCallback(async (url: string) => {
+    setLoadingUpstream(true);
+    setLoadError(null);
+    try {
+      const res = await studioApi.previewStreamContent(url);
+      setRawContent(res.content);
+    } catch (err) {
+      setRawContent('');
+      setLoadError(err instanceof Error ? err.message : '无法拉取上游正文预览');
+    } finally {
+      setLoadingUpstream(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!candidate) return;
-    setDocId(candidate.slug);
+    setDocId(candidate.existingDocId || candidate.slug);
+    setGroupId(candidate.existingGroupId || groups[0]?.id || 'tools');
+    setLoadError(null);
     if (candidate.rawContent) {
       setRawContent(candidate.rawContent);
       return;
@@ -40,13 +57,16 @@ export function IngestWorkbench({
     if (!candidate.contentUrl) return;
     let active = true;
     setLoadingUpstream(true);
-    fetch(candidate.contentUrl)
-      .then(r => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(text => {
-        if (active) setRawContent(text);
+    studioApi
+      .previewStreamContent(candidate.contentUrl)
+      .then(res => {
+        if (active) setRawContent(res.content);
       })
-      .catch(() => {
-        if (active) setRawContent('');
+      .catch(err => {
+        if (active) {
+          setRawContent('');
+          setLoadError(err instanceof Error ? err.message : '无法拉取上游正文预览');
+        }
       })
       .finally(() => {
         if (active) setLoadingUpstream(false);
@@ -54,7 +74,7 @@ export function IngestWorkbench({
     return () => {
       active = false;
     };
-  }, [candidate]);
+  }, [candidate, groups]);
 
   const compiled = useMemo(() => {
     if (!candidate) return null;
@@ -81,32 +101,35 @@ export function IngestWorkbench({
         action: 'ingest_stream_item',
         streamId: candidate.streamId,
         slug: candidate.slug,
-        docId: docId.trim() || candidate.slug,
+        docId: docId.trim() || candidate.existingDocId || candidate.slug,
         title: candidate.title,
         groupId,
         streamOrigin: candidate.streamOrigin,
         format: candidate.format,
         sourcePublic: candidate.sourcePublic,
+        sourceSha256: candidate.sourceSha256,
         rawContent: rawContent || undefined,
         contentUrl: rawContent ? undefined : candidate.contentUrl,
       });
-      const targetGroup = groups.find(g => g.id === groupId);
-      const finalDoc = docId.trim() || candidate.slug;
+      const resolvedGroupId = res.groupId || groupId;
+      const targetGroup = groups.find(g => g.id === resolvedGroupId);
+      const finalDoc = docId.trim() || candidate.existingDocId || candidate.slug;
       onSynced({
         slug: candidate.slug,
         doc: finalDoc,
         url: `https://goodloop.si/start/${finalDoc}`,
-        groupPath: targetGroup ? targetGroup.label.split(' / ') : [groupId],
+        groupPath: targetGroup ? targetGroup.label.split(' / ') : [resolvedGroupId],
         mode: res.mode,
         prUrl: res.prUrl,
       });
       await onReload();
+      const verb = candidate.isUpdate ? '已更新' : '已收录';
       onStatus({
         tone: 'ok',
         text:
           res.mode === 'pr'
             ? `已创建收录 PR：${res.prUrl}`
-            : `已收录「${candidate.title}」至 ${targetGroup?.label ?? groupId}（${res.commitSha?.slice(0, 7)}）`,
+            : `${verb}「${candidate.title}」至 ${targetGroup?.label ?? resolvedGroupId}（${res.commitSha?.slice(0, 7)}）`,
       });
     } catch (err) {
       onStatus({tone: 'err', text: err instanceof Error ? err.message : '收录失败'});
@@ -153,14 +176,30 @@ export function IngestWorkbench({
           <button
             type="button"
             className="btn btn-primary ux-btn-squish"
-            disabled={submitting || loadingUpstream}
+            disabled={submitting || loadingUpstream || Boolean(loadError)}
             onClick={() => void handleConfirm()}
           >
             <Check size={15} aria-hidden="true" />
-            {submitting ? '收录中…' : '收录'}
+            {submitting ? (candidate.isUpdate ? '更新中…' : '收录中…') : candidate.isUpdate ? '更新' : '收录'}
           </button>
         </div>
       </div>
+
+      {loadError ? (
+        <div className="diag-bar err" role="alert">
+          <span>预览拉取失败：{loadError}</span>
+          {candidate.contentUrl ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void loadUpstream(candidate.contentUrl!)}
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+              重试加载
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {!candidate.sourcePublic ? (
         <div className="diag-bar warn" role="status">

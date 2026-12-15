@@ -31,6 +31,7 @@ export interface StreamIdentity {
 export interface StreamsRegistry {
   version: 1;
   streams: StreamIdentity[];
+  ignoredSources?: string[];
 }
 
 export interface RiverLocaleMeta {
@@ -120,6 +121,7 @@ const streamIdentitySchema = v.object({
 const streamsRegistrySchema = v.object({
   version: v.literal(1),
   streams: v.array(streamIdentitySchema),
+  ignoredSources: v.optional(v.array(v.pipe(v.string(), v.regex(streamSourcePattern)))),
 });
 
 export function validateStreamsRegistry(

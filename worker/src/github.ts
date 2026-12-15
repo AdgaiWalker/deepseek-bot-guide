@@ -15,6 +15,8 @@ export interface RepoStateSnapshot {
   recentRuns: Array<{
     id: string;
     name: string;
+    displayTitle?: string;
+    headSha?: string;
     status: string;
     conclusion: string | null;
     htmlUrl: string;
@@ -163,9 +165,21 @@ export class GitHubRepoGateway implements RepoGateway {
         accessToken,
         `/repos/${this.owner}/${this.repo}/contents/content/streams.json?ref=${headSha}`,
       ),
-      this.gh<{workflow_runs?: Array<{id: number; name: string; status: string; conclusion: string | null; html_url: string; created_at: string}>}>(
+      this.gh<{
+        workflow_runs?: Array<{
+          id: number;
+          name: string;
+          display_title?: string;
+          head_sha?: string;
+          head_commit?: {message?: string};
+          status: string;
+          conclusion: string | null;
+          html_url: string;
+          created_at: string;
+        }>;
+      }>(
         accessToken,
-        `/repos/${this.owner}/${this.repo}/actions/runs?per_page=5`,
+        `/repos/${this.owner}/${this.repo}/actions/runs?per_page=8`,
       ).catch(() => ({workflow_runs: []})),
     ]);
 
@@ -193,14 +207,19 @@ export class GitHubRepoGateway implements RepoGateway {
       }),
     );
 
-    const recentRuns = (runsRes.workflow_runs ?? []).map(r => ({
-      id: String(r.id),
-      name: r.name,
-      status: r.status,
-      conclusion: r.conclusion,
-      htmlUrl: r.html_url,
-      createdAt: r.created_at,
-    }));
+    const recentRuns = (runsRes.workflow_runs ?? []).map(r => {
+      const firstCommitLine = r.head_commit?.message?.split('\n')[0]?.trim();
+      return {
+        id: String(r.id),
+        name: r.name,
+        displayTitle: firstCommitLine || r.display_title?.trim() || r.name,
+        headSha: r.head_sha?.slice(0, 7),
+        status: r.status,
+        conclusion: r.conclusion,
+        htmlUrl: r.html_url,
+        createdAt: r.created_at,
+      };
+    });
 
     return {headSha, tree, streams, docs, recentRuns};
   }

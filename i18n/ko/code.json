@@ -607,5 +607,8 @@
   },
   "streamOrigin.fromStream": {
     "message": "스트림 출처"
+  },
+  "doc.untranslatedNotice": {
+    "message": "이 페이지는 아직 한국어로 번역되지 않아 중국어 간체 원문을 표시하고 있습니다."
   }
 }

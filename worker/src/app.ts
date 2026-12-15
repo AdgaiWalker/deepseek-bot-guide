@@ -132,6 +132,74 @@ function findPageSourceInTree(tree: GoodloopTree, docId: string): {source?: stri
   return null;
 }
 
+async function computeSha256Hex(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return `sha256:${Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+async function normalizeStreamManifest(
+  parsed: Record<string, unknown>,
+  target: {id: string; name: string; manifestUrl: string},
+): Promise<StreamManifest> {
+  if (
+    typeof parsed.version === 'string' &&
+    parsed.version.startsWith('https://jsonfeed.org/version/') &&
+    Array.isArray(parsed.items)
+  ) {
+    const origin = new URL(target.manifestUrl).origin;
+    const feedItems = parsed.items as Array<Record<string, unknown>>;
+    const items = await Promise.all(
+      feedItems.map(async (raw, idx) => {
+        const url = typeof raw.url === 'string' && raw.url.startsWith('http') ? raw.url : origin;
+        const rawId = typeof raw.id === 'string' ? raw.id : url;
+        const slugCandidate = rawId.replace(/\/+$/, '').split('/').pop() || `item-${idx + 1}`;
+        const slug = slugCandidate.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || `item-${idx + 1}`;
+        const contentText = typeof raw.content_text === 'string' ? raw.content_text : '';
+        const contentHtml = typeof raw.content_html === 'string' ? raw.content_html : '';
+        const body = contentText || contentHtml || (typeof raw.summary === 'string' ? raw.summary : '');
+        const sha = await computeSha256Hex(body);
+        const date =
+          typeof raw.date_modified === 'string'
+            ? raw.date_modified
+            : typeof raw.date_published === 'string'
+              ? raw.date_published
+              : new Date().toISOString();
+        return {
+          slug,
+          title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : slug,
+          summary: typeof raw.summary === 'string' ? raw.summary : '',
+          url,
+          rawMdUrl: url,
+          contentUrl: url,
+          contentFormat: (contentText ? 'gfm' : 'html') as StreamContentFormat,
+          contentSha256: sha,
+          sha256: sha,
+          lang: typeof raw.language === 'string' ? raw.language : 'zh-CN',
+          date,
+          updated: date,
+          tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string') : [],
+          citable: true,
+        };
+      }),
+    );
+    return {
+      contract: 'stream-river/v1',
+      role: 'stream',
+      stream: {
+        id: target.id,
+        name: (typeof parsed.title === 'string' && parsed.title.trim()) || target.name,
+        origin,
+        manifestUrl: target.manifestUrl,
+        postUrlTemplate: `${origin}/posts/{slug}`,
+        defaultFormat: 'html',
+      },
+      items,
+    };
+  }
+  return parsed as unknown as StreamManifest;
+}
+
 function buildConfluenceRefs(tree: GoodloopTree, streams: StreamsRegistry): RiverConfluenceRef[] {
   const byId = new Map(streams.streams.map(s => [s.id, s]));
   const refs: RiverConfluenceRef[] = [];
@@ -345,7 +413,8 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         assertSafePublicHttpsUrl(target.manifestUrl);
         const fetched = await safeFetchText(target.manifestUrl, {fetchImpl: fetcher, timeoutMs: 5_000});
         if (fetched.status !== 200) throw new Error(`HTTP ${fetched.status}`);
-        const manifest = JSON.parse(fetched.text) as StreamManifest;
+        const parsed = JSON.parse(fetched.text) as Record<string, unknown>;
+        const manifest = await normalizeStreamManifest(parsed, target);
         const report = analyzeStreamDrift({
           stream: {id: manifest.stream?.id || target.id, name: manifest.stream?.name || target.name},
           manifest,
@@ -369,6 +438,29 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       withdrawnItems,
       errors,
     });
+  });
+
+  // 7b. POST /api/streams/preview (server-side SSRF-guarded fetch so non-CORS external blogs preview cleanly)
+  app.post('/api/streams/preview', async c => {
+    const session = await requireSession(c);
+    if (!session) return c.json({code: 'unauthorized', message: '未登录'}, 401);
+    const body = (await c.req.json().catch(() => null)) as {url?: string} | null;
+    const url = typeof body?.url === 'string' ? body.url.trim() : '';
+    if (!url) return c.json({code: 'invalid-payload', message: '缺少上游正文地址'}, 400);
+    try {
+      assertSafePublicHttpsUrl(url);
+    } catch (err) {
+      return c.json({code: 'invalid-content-url', message: err instanceof Error ? err.message : '非法上游正文地址'}, 400);
+    }
+    try {
+      const fetched = await safeFetchText(url, {fetchImpl: fetcher, timeoutMs: 8_000});
+      if (fetched.status !== 200) {
+        return c.json({code: 'upstream-fetch-failed', message: `拉取上游正文失败：HTTP ${fetched.status}`}, 502);
+      }
+      return c.json({content: fetched.text});
+    } catch (err) {
+      return c.json({code: 'upstream-fetch-failed', message: err instanceof Error ? err.message : '拉取上游正文失败'}, 502);
+    }
   });
 
   // 8. POST /api/repo/mutate
@@ -582,39 +674,73 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
 
       const nextTree = structuredClone(currentTree);
       const sourceCoord = `${streamId}:${slug}`;
+      const providedSha = typeof body.sourceSha256 === 'string' && body.sourceSha256.trim() ? body.sourceSha256.trim() : '';
+      const resolvedSha256 = providedSha || (rawContent ? await computeSha256Hex(rawContent) : '');
       const pageEntry = {
         doc: docId,
         source: sourceCoord,
         ...(sourcePublic ? {} : {sourcePublic: false}),
+        ...(resolvedSha256 ? {sourceSha256: resolvedSha256} : {}),
       };
 
-      // Update in-place if docId already exists; otherwise insert into groupId
-      let placed = false;
+      // Update in-place if docId already exists (moving if user chose a different groupId); otherwise insert into groupId
+      let existingGroupId: string | null = null;
+      let existingList: Array<{doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string}> | null = null;
+      let existingIdx = -1;
       for (const node of nextTree.children) {
         if (node.kind !== 'section') continue;
-        const lists = node.children ? node.children.map(g => g.pages) : node.pages ? [node.pages] : [];
-        for (const list of lists) {
-          const idx = list.findIndex(p => p.doc === docId);
+        if (node.pages) {
+          const idx = node.pages.findIndex(p => p.doc === docId);
           if (idx >= 0) {
-            list[idx] = pageEntry;
-            placed = true;
+            existingGroupId = node.id;
+            existingList = node.pages;
+            existingIdx = idx;
           }
-        }
-      }
-      if (!placed) {
-        for (const node of nextTree.children) {
-          if (node.kind !== 'section') continue;
-          if (node.id === groupId && node.pages) {
-            node.pages.push(pageEntry);
-            placed = true;
-          } else if (node.children) {
-            const g = node.children.find(ch => ch.id === groupId);
-            if (g) {
-              g.pages.push(pageEntry);
-              placed = true;
+        } else if (node.children) {
+          for (const g of node.children) {
+            const idx = g.pages.findIndex(p => p.doc === docId);
+            if (idx >= 0) {
+              existingGroupId = g.id;
+              existingList = g.pages;
+              existingIdx = idx;
             }
           }
         }
+      }
+
+      const appendToGroup = (targetGroupId: string): boolean => {
+        for (const node of nextTree.children) {
+          if (node.kind !== 'section') continue;
+          if (node.id === targetGroupId && node.pages) {
+            node.pages.push(pageEntry);
+            return true;
+          }
+          if (node.children) {
+            const g = node.children.find(ch => ch.id === targetGroupId);
+            if (g) {
+              g.pages.push(pageEntry);
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      let placed = false;
+      let actualGroupId = groupId;
+      if (existingList && existingIdx >= 0 && existingGroupId) {
+        if (!groupId || groupId === existingGroupId) {
+          existingList[existingIdx] = pageEntry;
+          actualGroupId = existingGroupId;
+          placed = true;
+        } else {
+          existingList.splice(existingIdx, 1);
+          placed = appendToGroup(groupId);
+          if (!placed) return c.json({code: 'group-not-found', message: `找不到目标分组：${groupId}`}, 404);
+          actualGroupId = groupId;
+        }
+      } else {
+        placed = appendToGroup(groupId);
       }
       if (!placed) return c.json({code: 'group-not-found', message: `找不到目标分组：${groupId}`}, 404);
 
@@ -629,9 +755,9 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
           {path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`},
         ],
         remove: removePaths,
-        message: `river: 收录 ${sourceCoord} 至 ${groupId}`,
+        message: `river: 收录 ${sourceCoord} 至 ${actualGroupId}`,
       });
-      return c.json({...res, compiled: {title: compiled.title, warnings: compiled.warnings, stats: compiled.stats}});
+      return c.json({...res, groupId: actualGroupId, compiled: {title: compiled.title, warnings: compiled.warnings, stats: compiled.stats}});
     }
 
     return c.json({code: 'unknown-action', message: `不支持的写入动作：${action}`}, 400);

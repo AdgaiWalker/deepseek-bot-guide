@@ -607,5 +607,8 @@
   },
   "streamOrigin.fromStream": {
     "message": "From stream"
+  },
+  "doc.untranslatedNotice": {
+    "message": "This page is not yet translated into English; showing the original Simplified Chinese text."
   }
 }

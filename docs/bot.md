@@ -8,13 +8,13 @@ title: 个人 BOT 技术栈
 
 ## 1、底座
 
-主人账号：手机号、微信、邮箱（Outlook、iCloud、gmail）、限额钱包、GitHub
-基建：备用电源、24h云主机、VPS、VPN、域名、Vault（密钥管理）、SQLite / DuckDB、备份库（私有 Git / 快照）
+主人账号：手机号、微信、邮箱（Outlook、iCloud、gmail）、限额钱包、GitHub\
+基建：备用电源、24h云主机、VPS、VPN、域名、Vault（密钥管理）、SQLite / DuckDB、备份库（私有 Git / 快照）\
 算力接入与 Bot 身份：模型订阅与 API 账户（各厂商 API、OpenCode Go、ChatGPT Plus）、magpie（API 网关与路由策略）、dsh-id（bot 独立工号）、bot 接单账号（dsh-mail）
 
 ## 2、内核
 
-model 引擎层：Gemini 4neon/carbon、DeepSeek v4.1 flash、gpt6.2-sol/astra、仲裁 model（关键把关与仲裁）
+model 引擎层：Gemini 4neon/carbon、DeepSeek v4.1 flash、gpt6.2-sol/astra、仲裁 model（关键把关与仲裁）\
 agent harness：DeepSeek harness、任务调度器（Cron / 任务队列）、自动化校验（测试与构建检查）、用量采集与异常中止脚本
 
 ## 3、外延

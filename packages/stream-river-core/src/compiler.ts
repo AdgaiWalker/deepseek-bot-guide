@@ -1,5 +1,5 @@
 import yaml from 'js-yaml';
-import type {Heading, Html, Image, Link, Paragraph, Root, Text} from 'mdast';
+import type {Break, Heading, Html, Image, Link, Paragraph, PhrasingContent, Root, Text} from 'mdast';
 import {toString as mdastToString} from 'mdast-util-to-string';
 import rehypeParse from 'rehype-parse';
 import rehypeRemark from 'rehype-remark';
@@ -97,6 +97,87 @@ function renderVideoHtml(absUrl: string, rawAlt: string): string {
   const caption = rawAlt.trim() && !AUTO_MEDIA_ALT_RE.test(rawAlt.trim()) ? rawAlt.trim() : '';
   const tag = `<video ${attrs.join(' ')}></video>`;
   return caption ? `${tag}\n\n*${caption}*` : tag;
+}
+
+interface SafeExternalVideoEmbed {
+  provider: 'Bilibili' | 'YouTube';
+  embedUrl: string;
+  watchUrl: string;
+}
+
+function parseSafeExternalVideoUrl(rawUrl: string): SafeExternalVideoEmbed | null {
+  const trimmed = rawUrl.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'bilibili.com' || host === 'www.bilibili.com' || host === 'm.bilibili.com') {
+    const match = parsed.pathname.match(/^\/video\/(BV[0-9A-Za-z]{10})(?:\/|$)/);
+    if (!match?.[1]) return null;
+    const bvid = match[1];
+    const pRaw = parsed.searchParams.get('p');
+    const pageNum = pRaw && /^[1-9]\d{0,3}$/.test(pRaw) ? pRaw : '1';
+    return {
+      provider: 'Bilibili',
+      watchUrl: `https://www.bilibili.com/video/${bvid}${pageNum !== '1' ? `?p=${pageNum}` : ''}`,
+      embedUrl: `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(bvid)}&page=${pageNum}&high_quality=1&danmaku=0&autoplay=0`,
+    };
+  }
+  if (host === 'youtu.be' || host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+    let vid = '';
+    if (host === 'youtu.be') {
+      vid = parsed.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
+    } else if (parsed.pathname === '/watch') {
+      vid = parsed.searchParams.get('v') ?? '';
+    } else {
+      const m = parsed.pathname.match(/^\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+      vid = m?.[1] ?? '';
+    }
+    if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+    return {
+      provider: 'YouTube',
+      watchUrl: `https://www.youtube.com/watch?v=${vid}`,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${vid}`,
+    };
+  }
+  return null;
+}
+
+function renderExternalVideoEmbedHtml(embed: SafeExternalVideoEmbed): string {
+  const safeSrc = escapeHtmlAttr(embed.embedUrl);
+  const safeTitle = escapeHtmlAttr(`${embed.provider} 视频`);
+  return [
+    `<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:10px;margin:1rem 0"><iframe src="${safeSrc}" title="${safeTitle}" loading="lazy" allowfullscreen referrerpolicy="no-referrer" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"></iframe></div>`,
+    '',
+    `[在 ${embed.provider} 观看原视频](${embed.watchUrl})`,
+  ].join('\n');
+}
+
+function preserveSoftLineBreaks(mdast: Root): void {
+  visit(mdast, 'paragraph', (paragraph: Paragraph) => {
+    const nextChildren: PhrasingContent[] = [];
+    for (const child of paragraph.children) {
+      if (child.type === 'text' && child.value.includes('\n')) {
+        const parts = child.value.split('\n');
+        for (let i = 0; i < parts.length; i += 1) {
+          const part = parts[i] ?? '';
+          if (part.length > 0) {
+            nextChildren.push({type: 'text', value: part});
+          }
+          if (i < parts.length - 1) {
+            nextChildren.push({type: 'break'} as Break);
+          }
+        }
+      } else {
+        nextChildren.push(child);
+      }
+    }
+    paragraph.children = nextChildren;
+  });
 }
 
 function sanitizeHtmlBlock(rawHtml: string): string {
@@ -242,6 +323,31 @@ export function compileStreamArticleToRiverMd(input: CompileStreamInput): Compil
         return;
       }
     }
+    if (node.children.length === 1 && node.children[0]?.type === 'link') {
+      const link = node.children[0] as Link;
+      const linkText = mdastToString(link).trim();
+      const isStandaloneVideoLabel =
+        linkText === link.url ||
+        /^https?:\/\//i.test(linkText) ||
+        /^(?:Bilibili|YouTube|哔哩哔哩)/i.test(linkText);
+      const extVideo = isStandaloneVideoLabel ? parseSafeExternalVideoUrl(link.url) : null;
+      if (extVideo) {
+        stats.convertedVideos += 1;
+        parent.children[index] = {type: 'html', value: renderExternalVideoEmbedHtml(extVideo)};
+        return;
+      }
+    }
+    if (node.children.length === 1 && node.children[0]?.type === 'text') {
+      const text = (node.children[0] as Text).value.trim();
+      if (!/\s/.test(text)) {
+        const extVideo = parseSafeExternalVideoUrl(text);
+        if (extVideo) {
+          stats.convertedVideos += 1;
+          parent.children[index] = {type: 'html', value: renderExternalVideoEmbedHtml(extVideo)};
+          return;
+        }
+      }
+    }
   });
 
   visit(mdast, 'image', (node: Image) => {
@@ -252,6 +358,8 @@ export function compileStreamArticleToRiverMd(input: CompileStreamInput): Compil
       node.alt = '';
     }
   });
+
+  preserveSoftLineBreaks(mdast);
 
   // Stage 6: Stringify to clean pure CommonMark + GFM (.md, NEVER .mdx)
   const compiledBody = unified()

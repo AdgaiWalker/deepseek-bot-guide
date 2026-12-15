@@ -1,5 +1,5 @@
-import {describe, expect, it, vi} from 'vitest';
-import {render, screen} from '@testing-library/react';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
 import {
   canLeaveGroup,
@@ -9,7 +9,7 @@ import {
   renameGroupInTree,
   reorderDocInTree,
 } from './tree-ops.ts';
-import type {StudioRepoState} from './api.ts';
+import {studioApi, type StudioRepoState} from './api.ts';
 
 const MOCK_STATE: StudioRepoState = {
   headSha: 'abcdef1234567',
@@ -61,6 +61,8 @@ const MOCK_STATE: StudioRepoState = {
   recentRuns: [],
 };
 
+afterEach(cleanup);
+
 describe('Goodloop Studio IngestWorkbench', () => {
   it('实时展示 AST 编译预览并自动降级多 H1，保护主标题与私密 404 防护标注', () => {
     render(
@@ -85,6 +87,40 @@ describe('Goodloop Studio IngestWorkbench', () => {
     expect(screen.getByRole('heading', {name: '个人 BOT 技术栈'})).toBeTruthy();
     expect(screen.getByText(/非公开源稿 · 404 防护生效/)).toBeTruthy();
     expect(screen.getByText(/已自动降级 1 处标题/)).toBeTruthy();
+  });
+
+  it('更新模式预选原分组与原 docId，且上游预览拉取失败时显式报错并禁点提交', async () => {
+    const spy = vi.spyOn(studioApi, 'previewStreamContent').mockRejectedValueOnce(new Error('HTTP 502'));
+    render(
+      <IngestWorkbench
+        state={MOCK_STATE}
+        candidate={{
+          streamId: 'iwalk',
+          streamName: 'Walker · Dora',
+          streamOrigin: 'https://www.iwalk.pro',
+          slug: 'bot',
+          title: '个人 BOT 技术栈',
+          contentUrl: 'https://www.iwalk.pro/posts/bot/portable.md',
+          format: 'portable-markdown/v1',
+          sourcePublic: true,
+          existingDocId: 'custom-bot',
+          existingGroupId: 'tools',
+          isUpdate: true,
+        }}
+        onSynced={vi.fn()}
+        onReload={vi.fn(async () => {})}
+        onStatus={vi.fn()}
+      />,
+    );
+
+    const select = screen.getByLabelText('目标分组') as HTMLSelectElement;
+    expect(select.value).toBe('tools');
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('HTTP 502');
+    });
+    const submitBtn = screen.getByRole('button', {name: '更新'}) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    spy.mockRestore();
   });
 });
 

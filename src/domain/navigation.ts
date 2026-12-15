@@ -13,6 +13,7 @@ function navigationSchema() {
     doc: v.pipe(name, v.regex(/^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i)),
     source: v.optional(source),
     sourcePublic: v.optional(v.boolean()),
+    sourceSha256: v.optional(v.pipe(v.string(), v.nonEmpty())),
   });
   const pages = v.pipe(v.array(page), v.nonEmpty());
   const groupPages = v.array(page);

@@ -73,6 +73,41 @@ test('compiler: 多级 H1 自动降级、Walker 视频转 HTML5 <video>、跨河
   assert.equal(out.stats.unresolvedLinks, 1);
 });
 
+test('compiler: 保留段落内单行换行、不破坏代码块，并安全编译 Bilibili/YouTube 嵌入同时清洗恶意 iframe', () => {
+  const raw = [
+    '主人账号：手机号、微信',
+    '基建：备用电源、云主机',
+    '',
+    '```ts',
+    'const a = 1;',
+    'const b = 2;',
+    '```',
+    '',
+    'https://www.bilibili.com/video/BV193JS62EPF/?p=2&spm_id_from=333',
+    '',
+    '[YouTube 视频](https://youtu.be/dQw4w9WgXcQ)',
+    '',
+    '<iframe src="https://evil.example.com/x"></iframe>',
+  ].join('\n');
+
+  const out = compileStreamArticleToRiverMd({
+    title: '媒体与换行测试',
+    rawContent: raw,
+    format: 'portable-markdown/v1',
+    streamOrigin: 'https://www.iwalk.pro',
+  });
+
+  // 段落内单换行转为硬换行（\\\n），代码块保持原样
+  assert(out.body.includes('主人账号：手机号、微信\\\n基建：备用电源、云主机'));
+  assert(out.body.includes('const a = 1;\nconst b = 2;'));
+  // Bilibili 与 YouTube 白名单安全嵌入（autoplay=0），恶意 iframe 被清除
+  assert(out.body.includes('https://player.bilibili.com/player.html?bvid=BV193JS62EPF&amp;page=2&amp;high_quality=1&amp;danmaku=0&amp;autoplay=0'));
+  assert(out.body.includes('[在 Bilibili 观看原视频](https://www.bilibili.com/video/BV193JS62EPF?p=2)'));
+  assert(out.body.includes('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'));
+  assert(!out.body.includes('evil.example.com'));
+  assert.equal(out.stats.convertedVideos, 2);
+});
+
 test('compiler: 支持纯 HTML/RSS 外部博客导入并清洗恶意标签', () => {
   const html = '<h1>External Guide</h1><p>Read <a href="/intro">Intro</a></p><script>steal()</script>';
   const out = compileStreamArticleToRiverMd({

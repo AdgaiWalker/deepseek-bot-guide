@@ -16,6 +16,7 @@ export interface StreamIdentity {
 export interface StreamsRegistry {
   version: 1;
   streams: StreamIdentity[];
+  ignoredSources?: string[];
 }
 
 export interface StreamArticleTranslation {

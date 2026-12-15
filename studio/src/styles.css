@@ -641,11 +641,23 @@ body {
 }
 
 .list-row-meta {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
   font-size: 12.5px;
   color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.list-row-meta svg,
+.list-row-meta-source {
+  flex-shrink: 0;
+}
+
+.list-row-meta-summary {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

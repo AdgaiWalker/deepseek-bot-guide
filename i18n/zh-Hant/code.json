@@ -607,5 +607,8 @@
   },
   "streamOrigin.fromStream": {
     "message": "來自水流"
+  },
+  "doc.untranslatedNotice": {
+    "message": "此頁面尚未翻譯為繁體中文，目前顯示簡體中文原文。"
   }
 }

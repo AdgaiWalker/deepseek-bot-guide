@@ -36,17 +36,23 @@ export function DeploysView({state}: {state: StudioRepoState}) {
                 target="_blank"
                 rel="noreferrer"
               >
-                <div className="row" style={{gap: 10}}>
+                <div className="row" style={{gap: 10, minWidth: 0, flex: 1}}>
                   {isOk ? (
-                    <CheckCircle2 size={16} color="var(--green)" aria-label="成功" />
+                    <CheckCircle2 size={16} color="var(--green)" style={{flexShrink: 0}} aria-label="成功" />
                   ) : isFail ? (
-                    <XCircle size={16} color="var(--red)" aria-label="失败" />
+                    <XCircle size={16} color="var(--red)" style={{flexShrink: 0}} aria-label="失败" />
                   ) : (
-                    <Clock size={16} color="var(--amber)" aria-label={run.status} />
+                    <Clock size={16} color="var(--amber)" style={{flexShrink: 0}} aria-label={run.status} />
                   )}
-                  <span className="list-row-title">{run.name}</span>
+                  <div className="list-row-main">
+                    <span className="list-row-title">{run.displayTitle || run.name}</span>
+                    <span className="list-row-meta">
+                      <span className="list-row-meta-source">{run.name}</span>
+                      {run.headSha ? <span className="mono">{run.headSha}</span> : null}
+                    </span>
+                  </div>
                 </div>
-                <div className="row muted" style={{gap: 8}}>
+                <div className="row muted" style={{gap: 8, flexShrink: 0}}>
                   <span className="mono ux-tabular">{formatShortTime(run.createdAt)}</span>
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </div>

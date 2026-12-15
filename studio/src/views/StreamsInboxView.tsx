@@ -1,6 +1,20 @@
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
-import type {StreamArticleItem} from '@stream-river/core';
-import {ArrowRight, Check, Globe, Pencil, Plus, RefreshCw, Search, Trash2, Waves, X} from 'lucide-react';
+import type {StreamArticleItem, StreamContentFormat} from '@stream-river/core';
+import {
+  ArrowRight,
+  Check,
+  EyeOff,
+  Globe,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  Waves,
+  X,
+} from 'lucide-react';
 import {studioApi, type StreamsScanResponse, type StudioRepoState} from '../api.ts';
 
 export interface IngestCandidate {
@@ -13,6 +27,10 @@ export interface IngestCandidate {
   rawContent?: string;
   format: 'portable-markdown/v1' | 'gfm' | 'html';
   sourcePublic: boolean;
+  sourceSha256?: string;
+  existingDocId?: string;
+  existingGroupId?: string;
+  isUpdate?: boolean;
 }
 
 export function StreamsInboxView({
@@ -28,17 +46,24 @@ export function StreamsInboxView({
 }) {
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<StreamsScanResponse | null>(null);
-  const [subTab, setSubTab] = useState<'new' | 'updated' | 'withdrawn'>('new');
+  const [subTab, setSubTab] = useState<'new' | 'updated' | 'withdrawn' | 'ignored'>('new');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [streamsOpen, setStreamsOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [newStreamId, setNewStreamId] = useState('');
   const [newStreamName, setNewStreamName] = useState('');
   const [newStreamOrigin, setNewStreamOrigin] = useState('');
+  const [newStreamManifest, setNewStreamManifest] = useState('');
+  const [newStreamTemplate, setNewStreamTemplate] = useState('');
+  const [newStreamFormat, setNewStreamFormat] = useState<StreamContentFormat>('portable-markdown/v1');
   const [editingStreamId, setEditingStreamId] = useState<string | null>(null);
   const [editStreamName, setEditStreamName] = useState('');
   const [editStreamOrigin, setEditStreamOrigin] = useState('');
+  const [editStreamManifest, setEditStreamManifest] = useState('');
+  const [editStreamTemplate, setEditStreamTemplate] = useState('');
   const [confirmRemoveStreamId, setConfirmRemoveStreamId] = useState<string | null>(null);
+  const [confirmWithdrawDoc, setConfirmWithdrawDoc] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<string | null>(null);
 
@@ -109,19 +134,32 @@ export function StreamsInboxView({
       originRef.current?.focus();
       return;
     }
+    const customManifest = newStreamManifest.trim();
+    const customTemplate = newStreamTemplate.trim();
+    if (customManifest && !customManifest.startsWith('https://')) {
+      setInvalidField('origin');
+      setFormError('清单地址必须以 https:// 开头');
+      return;
+    }
+    if (customTemplate && !customTemplate.startsWith('https://')) {
+      setInvalidField('origin');
+      setFormError('文章链接模板必须以 https:// 开头');
+      return;
+    }
     setFormError(null);
     setInvalidField(null);
     const next = {
       version: 1 as const,
+      ...(state.streams.ignoredSources?.length ? {ignoredSources: state.streams.ignoredSources} : {}),
       streams: [
         ...state.streams.streams,
         {
           id,
           name,
           origin,
-          manifestUrl: `${origin}/.well-known/river.json`,
-          postUrlTemplate: `${origin}/posts/{slug}`,
-          defaultFormat: 'portable-markdown/v1' as const,
+          manifestUrl: customManifest || `${origin}/.well-known/river.json`,
+          postUrlTemplate: customTemplate || `${origin}/posts/{slug}`,
+          defaultFormat: newStreamFormat,
           trustLevel: 'reviewed' as const,
           addedAt: new Date().toISOString().slice(0, 10),
         },
@@ -132,6 +170,9 @@ export function StreamsInboxView({
       setNewStreamId('');
       setNewStreamName('');
       setNewStreamOrigin('');
+      setNewStreamManifest('');
+      setNewStreamTemplate('');
+      setAdvancedOpen(false);
       await onReload();
       await handleScan(true);
       onStatus({tone: 'ok', text: `已登记「${name}」`});
@@ -144,24 +185,35 @@ export function StreamsInboxView({
     e.preventDefault();
     const name = editStreamName.trim();
     const origin = editStreamOrigin.trim().replace(/\/+$/, '');
+    const manifestInput = editStreamManifest.trim();
+    const templateInput = editStreamTemplate.trim();
     if (!name || !origin.startsWith('https://')) {
       setFormError('请填写名称与 https:// 地址');
+      return;
+    }
+    if ((manifestInput && !manifestInput.startsWith('https://')) || (templateInput && !templateInput.startsWith('https://'))) {
+      setFormError('自定义清单或文章模板必须以 https:// 开头');
       return;
     }
     setFormError(null);
     const next = {
       version: 1 as const,
-      streams: state.streams.streams.map(s =>
-        s.id === streamId
-          ? {
-              ...s,
-              name,
-              origin,
-              manifestUrl: `${origin}/.well-known/river.json`,
-              postUrlTemplate: `${origin}/posts/{slug}`,
-            }
-          : s,
-      ),
+      ...(state.streams.ignoredSources?.length ? {ignoredSources: state.streams.ignoredSources} : {}),
+      streams: state.streams.streams.map(s => {
+        if (s.id !== streamId) return s;
+        const oldOrigin = s.origin.replace(/\/+$/, '');
+        const wasDefaultManifest = s.manifestUrl === `${oldOrigin}/.well-known/river.json`;
+        const wasDefaultTemplate = s.postUrlTemplate === `${oldOrigin}/posts/{slug}`;
+        const nextManifest = manifestInput || (wasDefaultManifest ? `${origin}/.well-known/river.json` : s.manifestUrl);
+        const nextTemplate = templateInput || (wasDefaultTemplate ? `${origin}/posts/{slug}` : s.postUrlTemplate);
+        return {
+          ...s,
+          name,
+          origin,
+          manifestUrl: nextManifest,
+          postUrlTemplate: nextTemplate,
+        };
+      }),
     };
     try {
       await studioApi.mutate({confirm: true, action: 'update_streams', streams: next});
@@ -178,6 +230,7 @@ export function StreamsInboxView({
     if (state.streams.streams.length <= 1) return;
     const next = {
       version: 1 as const,
+      ...(state.streams.ignoredSources?.length ? {ignoredSources: state.streams.ignoredSources} : {}),
       streams: state.streams.streams.filter(s => s.id !== streamId),
     };
     try {
@@ -191,9 +244,30 @@ export function StreamsInboxView({
     }
   };
 
+  const handleToggleIgnore = async (streamId: string, slug: string, ignore: boolean) => {
+    const coord = `${streamId}:${slug}`;
+    const current = new Set(state.streams.ignoredSources ?? []);
+    if (ignore) current.add(coord);
+    else current.delete(coord);
+    const nextIgnored = Array.from(current);
+    const next = {
+      version: 1 as const,
+      streams: state.streams.streams,
+      ...(nextIgnored.length ? {ignoredSources: nextIgnored} : {}),
+    };
+    try {
+      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next});
+      await onReload();
+      onStatus({tone: 'ok', text: ignore ? '已忽略该篇' : '已恢复至待收录'});
+    } catch (err) {
+      onStatus({tone: 'err', text: err instanceof Error ? err.message : '更新忽略列表失败'});
+    }
+  };
+
   const handleRemoveWithdrawn = async (doc: string) => {
     try {
       await studioApi.mutate({confirm: true, action: 'delete_doc', docId: doc, deleteFile: true});
+      setConfirmWithdrawDoc(null);
       await onReload();
       await handleScan(true);
       onStatus({tone: 'ok', text: `已移出 ${doc}`});
@@ -202,7 +276,12 @@ export function StreamsInboxView({
     }
   };
 
-  const toCandidate = (streamId: string, streamName: string, item: StreamArticleItem): IngestCandidate => {
+  const toCandidate = (
+    streamId: string,
+    streamName: string,
+    item: StreamArticleItem,
+    extra?: {existingDocId?: string; existingGroupId?: string; sourceSha256?: string; isUpdate?: boolean},
+  ): IngestCandidate => {
     const stream = state.streams.streams.find(s => s.id === streamId);
     return {
       streamId,
@@ -211,22 +290,36 @@ export function StreamsInboxView({
       slug: item.slug,
       title: item.title,
       contentUrl: item.contentUrl ?? item.rawMdUrl,
-      format: item.contentFormat ?? 'gfm',
+      format: item.contentFormat ?? stream?.defaultFormat ?? 'gfm',
       sourcePublic: true,
+      sourceSha256: extra?.sourceSha256 ?? item.contentSha256 ?? item.sha256,
+      existingDocId: extra?.existingDocId,
+      existingGroupId: extra?.existingGroupId,
+      isUpdate: extra?.isUpdate,
     };
   };
 
+  const ignoredSet = useMemo(() => new Set(state.streams.ignoredSources ?? []), [state.streams.ignoredSources]);
   const q = searchQuery.trim().toLowerCase();
+  const matchesQuery = useCallback(
+    (title: string, slug: string, summary?: string) =>
+      !q || title.toLowerCase().includes(q) || slug.toLowerCase().includes(q) || (summary ?? '').toLowerCase().includes(q),
+    [q],
+  );
+
   const filteredNew = useMemo(() => {
     if (!scanResult) return [];
-    if (!q) return scanResult.newItems;
     return scanResult.newItems.filter(
-      e =>
-        e.item.title.toLowerCase().includes(q) ||
-        e.item.slug.toLowerCase().includes(q) ||
-        (e.item.summary ?? '').toLowerCase().includes(q),
+      e => !ignoredSet.has(`${e.streamId}:${e.item.slug}`) && matchesQuery(e.item.title, e.item.slug, e.item.summary),
     );
-  }, [scanResult, q]);
+  }, [scanResult, ignoredSet, matchesQuery]);
+
+  const filteredIgnored = useMemo(() => {
+    if (!scanResult) return [];
+    return scanResult.newItems.filter(
+      e => ignoredSet.has(`${e.streamId}:${e.item.slug}`) && matchesQuery(e.item.title, e.item.slug, e.item.summary),
+    );
+  }, [scanResult, ignoredSet, matchesQuery]);
 
   const filteredUpdated = useMemo(() => {
     if (!scanResult) return [];
@@ -278,6 +371,18 @@ export function StreamsInboxView({
             已撤回
             {scanResult ? <span className="ux-tabular">{filteredWithdrawn.length}</span> : null}
           </button>
+          {filteredIgnored.length > 0 || subTab === 'ignored' ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === 'ignored'}
+              className={`studio-tab ${subTab === 'ignored' ? 'is-active' : ''}`}
+              onClick={() => setSubTab('ignored')}
+            >
+              已忽略
+              <span className="ux-tabular">{filteredIgnored.length}</span>
+            </button>
+          ) : null}
         </div>
 
         <div className="row" style={{gap: 4}}>
@@ -381,6 +486,24 @@ export function StreamsInboxView({
                       <X size={14} aria-hidden="true" />
                     </button>
                   </div>
+                  <div className="row">
+                    <input
+                      className="input mono"
+                      style={{flex: 1, minWidth: 180}}
+                      placeholder="清单地址（可选，默认 /.well-known/river.json 或 feed.json）"
+                      aria-label="自定义清单地址"
+                      value={editStreamManifest}
+                      onChange={e => setEditStreamManifest(e.target.value)}
+                    />
+                    <input
+                      className="input mono"
+                      style={{flex: 1, minWidth: 180}}
+                      placeholder="文章链接模板（可选，默认 /posts/{slug}）"
+                      aria-label="自定义文章模板"
+                      value={editStreamTemplate}
+                      onChange={e => setEditStreamTemplate(e.target.value)}
+                    />
+                  </div>
                 </form>
               ) : (
                 <div className="row-between" style={{fontSize: 13}}>
@@ -421,6 +544,8 @@ export function StreamsInboxView({
                             setEditingStreamId(s.id);
                             setEditStreamName(s.name);
                             setEditStreamOrigin(s.origin);
+                            setEditStreamManifest(s.manifestUrl);
+                            setEditStreamTemplate(s.postUrlTemplate);
                           }}
                         >
                           <Pencil size={13} aria-hidden="true" />
@@ -493,11 +618,51 @@ export function StreamsInboxView({
                 }}
                 onChange={e => setNewStreamOrigin(e.target.value)}
               />
+              <button
+                type="button"
+                className={`btn btn-icon ${advancedOpen ? 'btn-subtle' : ''}`}
+                aria-label="高级协议配置"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen(v => !v)}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+              </button>
               <button type="submit" className="btn btn-primary ux-btn-squish">
                 <Plus size={14} aria-hidden="true" />
                 登记
               </button>
             </div>
+            {advancedOpen ? (
+              <div className="row">
+                <input
+                  className="input mono"
+                  style={{flex: 1, minWidth: 180}}
+                  placeholder="清单地址（支持 river.json 或 feed.json）"
+                  aria-label="清单地址"
+                  value={newStreamManifest}
+                  onChange={e => setNewStreamManifest(e.target.value)}
+                />
+                <input
+                  className="input mono"
+                  style={{flex: 1, minWidth: 160}}
+                  placeholder="文章模板（默认 /posts/{slug}）"
+                  aria-label="文章链接模板"
+                  value={newStreamTemplate}
+                  onChange={e => setNewStreamTemplate(e.target.value)}
+                />
+                <select
+                  className="select"
+                  style={{width: 'auto'}}
+                  aria-label="默认格式"
+                  value={newStreamFormat}
+                  onChange={e => setNewStreamFormat(e.target.value as StreamContentFormat)}
+                >
+                  <option value="portable-markdown/v1">portable-markdown</option>
+                  <option value="gfm">gfm</option>
+                  <option value="html">html</option>
+                </select>
+              </div>
+            ) : null}
             {formError ? (
               <span id={errId} className="field-error" role="alert">
                 {formError}
@@ -537,18 +702,28 @@ export function StreamsInboxView({
                     <span className="list-row-title">{entry.item.title}</span>
                     <span className="list-row-meta">
                       <Globe size={12} aria-hidden="true" />
-                      <span>{entry.streamName}</span>
-                      {entry.item.summary ? <span>· {entry.item.summary}</span> : null}
+                      <span className="list-row-meta-source">{entry.streamName}</span>
+                      {entry.item.summary ? <span className="list-row-meta-summary">· {entry.item.summary}</span> : null}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-subtle ux-btn-squish"
-                    onClick={() => onSelectIngest(toCandidate(entry.streamId, entry.streamName, entry.item))}
-                  >
-                    收录
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </button>
+                  <div className="row" style={{gap: 4, flexShrink: 0}}>
+                    <button
+                      type="button"
+                      className="btn btn-icon"
+                      aria-label={`忽略 ${entry.item.title}`}
+                      onClick={() => void handleToggleIgnore(entry.streamId, entry.item.slug, true)}
+                    >
+                      <EyeOff size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-subtle ux-btn-squish"
+                      onClick={() => onSelectIngest(toCandidate(entry.streamId, entry.streamName, entry.item))}
+                    >
+                      收录
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               ))
             )
@@ -562,15 +737,53 @@ export function StreamsInboxView({
                 <div key={entry.update.doc} className="list-row">
                   <div className="list-row-main">
                     <span className="list-row-title">{entry.update.item.title}</span>
-                    <span className="list-row-meta">{entry.streamName} · 内容已更新</span>
+                    <span className="list-row-meta">
+                      <span className="list-row-meta-source">{entry.streamName} · {entry.update.groupTitle}</span>
+                      <span className="list-row-meta-summary">· 内容已更新</span>
+                    </span>
                   </div>
                   <button
                     type="button"
                     className="btn btn-primary ux-btn-squish"
-                    onClick={() => onSelectIngest(toCandidate(entry.streamId, entry.streamName, entry.update.item))}
+                    onClick={() =>
+                      onSelectIngest(
+                        toCandidate(entry.streamId, entry.streamName, entry.update.item, {
+                          existingDocId: entry.update.doc,
+                          existingGroupId: entry.update.groupId,
+                          sourceSha256: entry.update.remoteSha256,
+                          isUpdate: true,
+                        }),
+                      )
+                    }
                   >
                     更新
                     <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              ))
+            )
+          ) : subTab === 'ignored' ? (
+            filteredIgnored.length === 0 ? (
+              <p className="muted" style={{padding: '24px 8px'}}>
+                暂无已忽略文章
+              </p>
+            ) : (
+              filteredIgnored.map(entry => (
+                <div key={`${entry.streamId}:${entry.item.slug}`} className="list-row">
+                  <div className="list-row-main">
+                    <span className="list-row-title">{entry.item.title}</span>
+                    <span className="list-row-meta">
+                      <Globe size={12} aria-hidden="true" />
+                      <span className="list-row-meta-source">{entry.streamName}</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn ux-btn-squish"
+                    onClick={() => void handleToggleIgnore(entry.streamId, entry.item.slug, false)}
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    恢复
                   </button>
                 </div>
               ))
@@ -586,14 +799,33 @@ export function StreamsInboxView({
                   <span className="list-row-title">{entry.withdrawn.doc}</span>
                   <span className="list-row-meta mono">{entry.withdrawn.source}</span>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-danger ux-btn-squish"
-                  onClick={() => void handleRemoveWithdrawn(entry.withdrawn.doc)}
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                  移出
-                </button>
+                {confirmWithdrawDoc === entry.withdrawn.doc ? (
+                  <div className="row" style={{gap: 4, flexShrink: 0}}>
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => void handleRemoveWithdrawn(entry.withdrawn.doc)}
+                    >
+                      确认移出
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setConfirmWithdrawDoc(null)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-danger ux-btn-squish"
+                    onClick={() => setConfirmWithdrawDoc(entry.withdrawn.doc)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    移出
+                  </button>
+                )}
               </div>
             ))
           )}

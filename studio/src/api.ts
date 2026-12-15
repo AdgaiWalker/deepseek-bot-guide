@@ -59,6 +59,8 @@ export interface StudioRepoState {
   recentRuns: Array<{
     id: string;
     name: string;
+    displayTitle?: string;
+    headSha?: string;
     status: string;
     conclusion: string | null;
     htmlUrl: string;
@@ -97,6 +99,7 @@ export interface MutateResponse {
   mode: 'commit' | 'pr';
   commitSha?: string;
   prUrl?: string;
+  groupId?: string;
   checksUrl: string;
   compiled?: {title: string; warnings: string[]; stats: Record<string, number>};
 }
@@ -129,6 +132,11 @@ export const studioApi = {
     apiFetch<StreamsScanResponse>('/api/streams/scan', {
       method: 'POST',
       body: JSON.stringify(manifestUrls?.length ? {manifestUrls} : {}),
+    }),
+  previewStreamContent: (url: string) =>
+    apiFetch<{content: string}>('/api/streams/preview', {
+      method: 'POST',
+      body: JSON.stringify({url}),
     }),
   mutate: (payload: Record<string, unknown>) =>
     apiFetch<MutateResponse>('/api/repo/mutate', {

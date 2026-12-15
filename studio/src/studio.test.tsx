@@ -1,6 +1,14 @@
 import {describe, expect, it, vi} from 'vitest';
 import {render, screen} from '@testing-library/react';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
+import {
+  canLeaveGroup,
+  deleteEmptyGroupInTree,
+  findDocLocation,
+  moveDocInTree,
+  renameGroupInTree,
+  reorderDocInTree,
+} from './tree-ops.ts';
 import type {StudioRepoState} from './api.ts';
 
 const MOCK_STATE: StudioRepoState = {
@@ -14,7 +22,20 @@ const MOCK_STATE: StudioRepoState = {
         id: 'prompt-handbook',
         title: 'Prompt 手册',
         kind: 'section',
-        children: [{id: 'beginner', title: '入门', kind: 'group', pages: [{doc: 'first-task'}]}],
+        children: [
+          {
+            id: 'beginner',
+            title: '入门',
+            kind: 'group',
+            pages: [{doc: 'first-task'}, {doc: 'install'}],
+          },
+          {
+            id: 'empty-group',
+            title: '待填分组',
+            kind: 'group',
+            pages: [],
+          },
+        ],
       },
       {id: 'tools', title: '工具', kind: 'section', pages: [{doc: 'tools'}]},
     ],
@@ -33,6 +54,7 @@ const MOCK_STATE: StudioRepoState = {
   },
   docs: [
     {docId: 'first-task', ext: '.mdx', title: '首课', hasMdxComponents: true},
+    {docId: 'install', ext: '.md', title: '安装', hasMdxComponents: false},
     {docId: 'tools', ext: '.md', title: '工具', hasMdxComponents: false},
   ],
   protectedAnchors: {'first-task': ['#assign', '#review', '#tools', '#transfer']},
@@ -63,5 +85,30 @@ describe('Goodloop Studio IngestWorkbench', () => {
     expect(screen.getByRole('heading', {name: '个人 BOT 技术栈'})).toBeTruthy();
     expect(screen.getByText(/非公开源稿 · 404 防护生效/)).toBeTruthy();
     expect(screen.getByText(/已自动降级 1 处标题/)).toBeTruthy();
+  });
+});
+
+describe('Goodloop Studio tree-ops CRUD', () => {
+  it('支持同组调序、跨组移动、分组重命名与删除空分组，并守住顶层单页栏目不变量', () => {
+    const reordered = reorderDocInTree(MOCK_STATE.tree, 'install', -1);
+    expect(reordered).not.toBeNull();
+    expect(findDocLocation(reordered!, 'install')?.index).toBe(0);
+
+    const moved = moveDocInTree(MOCK_STATE.tree, 'install', 'tools');
+    expect(moved).not.toBeNull();
+    expect(findDocLocation(moved!, 'install')?.groupId).toBe('tools');
+
+    // 顶层 section.pages 仅剩 1 篇时不允许移出
+    expect(canLeaveGroup(findDocLocation(MOCK_STATE.tree, 'tools'))).toBe(false);
+    expect(moveDocInTree(MOCK_STATE.tree, 'tools', 'beginner')).toBeNull();
+
+    const renamed = renameGroupInTree(MOCK_STATE.tree, 'empty-group', '实战案例');
+    expect(renamed).not.toBeNull();
+    expect(renamed!.children[1]?.children?.[1]?.title).toBe('实战案例');
+
+    const deleted = deleteEmptyGroupInTree(MOCK_STATE.tree, 'empty-group');
+    expect(deleted).not.toBeNull();
+    expect(deleted!.children[1]?.children?.length).toBe(1);
+    expect(deleteEmptyGroupInTree(MOCK_STATE.tree, 'beginner')).toBeNull();
   });
 });

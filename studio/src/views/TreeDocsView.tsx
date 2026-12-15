@@ -4,40 +4,37 @@ import {marked} from 'marked';
 import {checkProtectedAnchors, validateMdxSyntax} from '@stream-river/core';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Check,
   Columns2,
   ExternalLink,
   Eye,
   FilePlus,
   FolderPlus,
   Lock,
+  Pencil,
   PenLine,
   RotateCcw,
   Save,
+  Search,
   Trash2,
   Waves,
   X,
 } from 'lucide-react';
 import {studioApi, type StudioDocDetail, type StudioRepoState} from '../api.ts';
 import {CodeEditor} from '../components/CodeEditor.tsx';
+import {
+  canLeaveGroup,
+  deleteEmptyGroupInTree,
+  findDocLocation,
+  listEditableGroups,
+  moveDocInTree,
+  renameGroupInTree,
+  reorderDocInTree,
+} from '../tree-ops.ts';
 
-export function listEditableGroups(state: StudioRepoState): Array<{
-  id: string;
-  label: string;
-  pages: Array<{doc: string; source?: string; sourcePublic?: boolean}>;
-}> {
-  const out: Array<{id: string; label: string; pages: Array<{doc: string; source?: string; sourcePublic?: boolean}>}> = [];
-  for (const node of state.tree.children) {
-    if (node.kind !== 'section') continue;
-    if (node.children) {
-      for (const g of node.children) {
-        out.push({id: g.id, label: `${node.title} / ${g.title}`, pages: g.pages});
-      }
-    } else if (node.pages) {
-      out.push({id: node.id, label: node.title, pages: node.pages});
-    }
-  }
-  return out;
-}
+export {listEditableGroups};
 
 type ViewMode = 'edit' | 'preview' | 'split';
 type CreatorMode = null | 'doc' | 'group';
@@ -54,7 +51,9 @@ export function TreeDocsView({
   onWideChange?: (wide: boolean) => void;
 }) {
   const groups = useMemo(() => listEditableGroups(state), [state]);
+  const subGroupCount = useMemo(() => groups.filter(g => g.isSubGroup).length, [groups]);
   const titleByDoc = useMemo(() => new Map(state.docs.map(d => [d.docId, d.title])), [state.docs]);
+
   const [selectedDocId, setSelectedDocId] = useState<string>(() => groups[0]?.pages[0]?.doc ?? '');
   const [docDetail, setDocDetail] = useState<StudioDocDetail | null>(null);
   const [draftText, setDraftText] = useState('');
@@ -63,6 +62,12 @@ export function TreeDocsView({
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
+  // On-demand sidebar search
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // On-demand creator forms
   const [creatorMode, setCreatorMode] = useState<CreatorMode>(null);
   const [newDocTitle, setNewDocTitle] = useState('');
   const [newDocSlug, setNewDocSlug] = useState('');
@@ -70,6 +75,11 @@ export function TreeDocsView({
   const [newGroupName, setNewGroupName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<string | null>(null);
+
+  // On-demand group rename / empty-group delete
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
   const slugInputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +91,10 @@ export function TreeDocsView({
     onWideChange?.(viewMode === 'split');
     return () => onWideChange?.(false);
   }, [viewMode, onWideChange]);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!selectedDocId) return;
@@ -106,7 +120,13 @@ export function TreeDocsView({
     };
   }, [selectedDocId]);
 
+  const docLoc = useMemo(() => (docDetail ? findDocLocation(state.tree, docDetail.docId) : null), [state.tree, docDetail]);
+  const docCanLeave = canLeaveGroup(docLoc);
   const isDirty = Boolean(docDetail && !docDetail.source && draftText !== docDetail.raw);
+  const isStreamSourced = Boolean(docDetail?.source);
+  const canDeleteNative = Boolean(
+    docDetail && !isStreamSourced && docDetail.protectedAnchors.length === 0 && docCanLeave,
+  );
 
   const mdxCheck = useMemo(() => {
     if (!docDetail || docDetail.ext !== '.mdx') return {ok: true, errors: []};
@@ -124,7 +144,6 @@ export function TreeDocsView({
     return DOMPurify.sanitize(rawHtml);
   }, [draftText]);
 
-  const isStreamSourced = Boolean(docDetail?.source);
   const streamOriginUrl = useMemo(() => {
     if (!docDetail?.source) return null;
     const idx = docDetail.source.indexOf(':');
@@ -135,6 +154,20 @@ export function TreeDocsView({
     if (!stream) return null;
     return docDetail.sourcePublic === false ? stream.origin : stream.postUrlTemplate.replace('{slug}', slug);
   }, [docDetail, state.streams.streams]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredGroups = useMemo(() => {
+    if (!normalizedQuery) return groups;
+    return groups
+      .map(g => ({
+        ...g,
+        pages: g.pages.filter(p => {
+          const title = (titleByDoc.get(p.doc) ?? p.doc).toLowerCase();
+          return title.includes(normalizedQuery) || p.doc.toLowerCase().includes(normalizedQuery);
+        }),
+      }))
+      .filter(g => g.pages.length > 0 || g.label.toLowerCase().includes(normalizedQuery));
+  }, [groups, normalizedQuery, titleByDoc]);
 
   const shouldGuardImeEnter = (e: React.KeyboardEvent): boolean => {
     if (e.key !== 'Enter') return false;
@@ -175,6 +208,95 @@ export function TreeDocsView({
       await onReload();
     } catch (err) {
       onStatus({tone: 'err', text: err instanceof Error ? err.message : '保存失败'});
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReorder = async (delta: -1 | 1) => {
+    if (!docDetail) return;
+    const nextTree = reorderDocInTree(state.tree, docDetail.docId, delta);
+    if (!nextTree) return;
+    setSaving(true);
+    try {
+      await studioApi.mutate({
+        confirm: true,
+        action: 'update_tree',
+        tree: nextTree,
+        message: `studio: 调整 ${docDetail.docId} 顺序`,
+      });
+      await onReload();
+      onStatus({tone: 'ok', text: delta < 0 ? '已上移' : '已下移'});
+    } catch (err) {
+      onStatus({tone: 'err', text: err instanceof Error ? err.message : '调序失败'});
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMoveGroup = async (targetGroupId: string) => {
+    if (!docDetail) return;
+    const nextTree = moveDocInTree(state.tree, docDetail.docId, targetGroupId);
+    if (!nextTree) return;
+    const targetLabel = groups.find(g => g.id === targetGroupId)?.label ?? targetGroupId;
+    setSaving(true);
+    try {
+      await studioApi.mutate({
+        confirm: true,
+        action: 'update_tree',
+        tree: nextTree,
+        message: `studio: 移动 ${docDetail.docId} 至 ${targetGroupId}`,
+      });
+      await onReload();
+      onStatus({tone: 'ok', text: `已移至 ${targetLabel}`});
+    } catch (err) {
+      onStatus({tone: 'err', text: err instanceof Error ? err.message : '移动失败'});
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRenameGroup = async (e: React.FormEvent, groupId: string) => {
+    e.preventDefault();
+    const nextTree = renameGroupInTree(state.tree, groupId, renameDraft);
+    if (!nextTree) {
+      setRenamingGroupId(null);
+      return;
+    }
+    setSaving(true);
+    try {
+      await studioApi.mutate({
+        confirm: true,
+        action: 'update_tree',
+        tree: nextTree,
+        message: `studio: 重命名分组 ${groupId}`,
+      });
+      setRenamingGroupId(null);
+      await onReload();
+      onStatus({tone: 'ok', text: `已重命名为「${renameDraft.trim()}」`});
+    } catch (err) {
+      onStatus({tone: 'err', text: err instanceof Error ? err.message : '重命名失败'});
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteEmptyGroup = async (groupId: string) => {
+    const nextTree = deleteEmptyGroupInTree(state.tree, groupId);
+    if (!nextTree) return;
+    setSaving(true);
+    try {
+      await studioApi.mutate({
+        confirm: true,
+        action: 'update_tree',
+        tree: nextTree,
+        message: `studio: 删除空分组 ${groupId}`,
+      });
+      setConfirmDeleteGroupId(null);
+      await onReload();
+      onStatus({tone: 'ok', text: '已删除空分组'});
+    } catch (err) {
+      onStatus({tone: 'err', text: err instanceof Error ? err.message : '删除分组失败'});
     } finally {
       setSaving(false);
     }
@@ -258,9 +380,9 @@ export function TreeDocsView({
       await onReload();
       const fallbackDoc = groups.flatMap(g => g.pages).find(p => p.doc !== docId)?.doc ?? '';
       setSelectedDocId(fallbackDoc);
-      onStatus({tone: 'ok', text: `已移出 ${docId}`});
+      onStatus({tone: 'ok', text: `已删除 ${docId}`});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '移出失败'});
+      onStatus({tone: 'err', text: err instanceof Error ? err.message : '删除失败'});
     } finally {
       setSaving(false);
     }
@@ -274,6 +396,20 @@ export function TreeDocsView({
             目录 <span className="mono ux-tabular" style={{marginLeft: 4}}>{state.headSha.slice(0, 7)}</span>
           </span>
           <div className="row" style={{gap: 2}}>
+            <button
+              type="button"
+              className="btn btn-icon ux-btn-squish"
+              aria-label="筛选目录"
+              aria-expanded={searchOpen}
+              onClick={() => {
+                setSearchOpen(v => {
+                  if (v) setSearchQuery('');
+                  return !v;
+                });
+              }}
+            >
+              <Search size={15} aria-hidden="true" />
+            </button>
             <button
               type="button"
               className="btn btn-icon ux-btn-squish"
@@ -301,6 +437,23 @@ export function TreeDocsView({
               <FolderPlus size={15} aria-hidden="true" />
             </button>
           </div>
+        </div>
+
+        <div className="inline-search" hidden={!searchOpen}>
+          <input
+            ref={searchInputRef}
+            className="input"
+            placeholder="筛选标题或 slug"
+            aria-label="筛选目录"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Escape') {
+                setSearchQuery('');
+                setSearchOpen(false);
+              }
+            }}
+          />
         </div>
 
         <div
@@ -412,22 +565,111 @@ export function TreeDocsView({
           )}
         </div>
 
-        {groups.map(group => (
-          <div key={group.id}>
-            <div className="sidebar-group-title">{group.label}</div>
-            {group.pages.map(p => (
-              <button
-                key={p.doc}
-                type="button"
-                className={`tree-item ${selectedDocId === p.doc ? 'is-selected' : ''}`}
-                onClick={() => setSelectedDocId(p.doc)}
-              >
-                <span className="tree-item-label">{titleByDoc.get(p.doc) ?? p.doc}</span>
-                {p.source ? <Waves size={13} className="muted" aria-label="水流汇入" /> : null}
-              </button>
-            ))}
-          </div>
-        ))}
+        {filteredGroups.map(group => {
+          const canDeleteGroup = group.isSubGroup && group.pages.length === 0 && subGroupCount > 1;
+          return (
+            <div key={group.id}>
+              {renamingGroupId === group.id ? (
+                <form
+                  className="studio-form"
+                  style={{padding: '6px 4px'}}
+                  noValidate
+                  onSubmit={e => void handleRenameGroup(e, group.id)}
+                  onKeyDown={e => {
+                    if (e.key === 'Escape') setRenamingGroupId(null);
+                    if (shouldGuardImeEnter(e)) e.preventDefault();
+                  }}
+                >
+                  <div className="row" style={{gap: 4}}>
+                    <input
+                      className="input"
+                      style={{flex: 1, minBlockSize: 30, padding: '4px 8px'}}
+                      aria-label="新分组名称"
+                      value={renameDraft}
+                      autoFocus
+                      onCompositionEnd={() => {
+                        lastCompositionEndRef.current = performance.now();
+                      }}
+                      onChange={e => setRenameDraft(e.target.value)}
+                    />
+                    <button type="submit" className="btn btn-icon" aria-label="保存分组名" disabled={saving}>
+                      <Check size={14} aria-hidden="true" />
+                    </button>
+                    <button type="button" className="btn btn-icon" aria-label="取消重命名" onClick={() => setRenamingGroupId(null)}>
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="sidebar-group-row">
+                  <span className="sidebar-group-title">{group.label}</span>
+                  {confirmDeleteGroupId === group.id ? (
+                    <span className="row" style={{gap: 2}}>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        style={{padding: '2px 6px', minBlockSize: 26, fontSize: 12}}
+                        disabled={saving}
+                        onClick={() => void handleDeleteEmptyGroup(group.id)}
+                      >
+                        删除
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{padding: '2px 6px', minBlockSize: 26, fontSize: 12}}
+                        onClick={() => setConfirmDeleteGroupId(null)}
+                      >
+                        取消
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="group-actions">
+                      <button
+                        type="button"
+                        className="btn btn-icon"
+                        aria-label={`重命名 ${group.title}`}
+                        onClick={() => {
+                          setConfirmDeleteGroupId(null);
+                          setRenamingGroupId(group.id);
+                          setRenameDraft(group.title);
+                        }}
+                      >
+                        <Pencil size={12} aria-hidden="true" />
+                      </button>
+                      {canDeleteGroup ? (
+                        <button
+                          type="button"
+                          className="btn btn-icon btn-danger"
+                          aria-label={`删除空分组 ${group.title}`}
+                          onClick={() => setConfirmDeleteGroupId(group.id)}
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {group.pages.length === 0 ? (
+                <div className="tree-empty muted">空</div>
+              ) : (
+                group.pages.map(p => (
+                  <button
+                    key={p.doc}
+                    type="button"
+                    className={`tree-item ${selectedDocId === p.doc ? 'is-selected' : ''}`}
+                    onClick={() => setSelectedDocId(p.doc)}
+                  >
+                    <span className="tree-item-label">{titleByDoc.get(p.doc) ?? p.doc}</span>
+                    {p.source ? <Waves size={13} className="muted" aria-label="水流汇入" /> : null}
+                  </button>
+                ))
+              )}
+            </div>
+          );
+        })}
       </aside>
 
       <section className="studio-canvas" data-user-dirty={isDirty ? 'true' : undefined}>
@@ -439,17 +681,48 @@ export function TreeDocsView({
         ) : (
           <>
             <div className="doc-toolbar">
-              <div className="row" style={{gap: 10}}>
+              <div className="row" style={{gap: 8}}>
                 <h1 className="doc-title-path">
                   {titleByDoc.get(docDetail.docId) ?? docDetail.docId}
                 </h1>
-                <span className="mono muted">
-                  {docDetail.docId}
-                  {docDetail.ext}
-                </span>
+                {docLoc ? (
+                  <div className="row" style={{gap: 2}}>
+                    <select
+                      className="select-inline"
+                      aria-label="所属分组"
+                      value={docLoc.groupId}
+                      disabled={saving || !docCanLeave}
+                      onChange={e => void handleMoveGroup(e.target.value)}
+                    >
+                      {groups.map(g => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-icon ux-btn-squish"
+                      aria-label="上移"
+                      disabled={saving || docLoc.index <= 0}
+                      onClick={() => void handleReorder(-1)}
+                    >
+                      <ArrowUp size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-icon ux-btn-squish"
+                      aria-label="下移"
+                      disabled={saving || docLoc.index >= docLoc.totalInGroup - 1}
+                      onClick={() => void handleReorder(1)}
+                    >
+                      <ArrowDown size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
-              <div className="row" style={{gap: 8}}>
+              <div className="row" style={{gap: 6}}>
                 {!isStreamSourced ? (
                   <>
                     <div className="segmented" role="group" aria-label="视图模式">
@@ -500,6 +773,34 @@ export function TreeDocsView({
                         </button>
                       </>
                     ) : null}
+
+                    {canDeleteNative ? (
+                      confirmRemove ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-danger ux-btn-squish"
+                            disabled={saving}
+                            onClick={() => void handleRemoveDoc(docDetail.docId)}
+                          >
+                            确认删除
+                          </button>
+                          <button type="button" className="btn" onClick={() => setConfirmRemove(false)}>
+                            取消
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-icon btn-danger ux-btn-squish"
+                          aria-label="删除文档"
+                          disabled={saving}
+                          onClick={() => setConfirmRemove(true)}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      )
+                    ) : null}
                   </>
                 ) : (
                   <div className="row" style={{gap: 6}} data-testid="stream-readonly-banner">
@@ -513,35 +814,33 @@ export function TreeDocsView({
                         原文编辑
                       </a>
                     ) : null}
-                    {confirmRemove ? (
-                      <>
+                    {docCanLeave ? (
+                      confirmRemove ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-danger ux-btn-squish"
+                            disabled={saving}
+                            onClick={() => void handleRemoveDoc(docDetail.docId)}
+                          >
+                            确认移出
+                          </button>
+                          <button type="button" className="btn" onClick={() => setConfirmRemove(false)}>
+                            取消
+                          </button>
+                        </>
+                      ) : (
                         <button
                           type="button"
                           className="btn btn-danger ux-btn-squish"
                           disabled={saving}
-                          onClick={() => void handleRemoveDoc(docDetail.docId)}
+                          onClick={() => setConfirmRemove(true)}
                         >
-                          确认移出
+                          <Trash2 size={14} aria-hidden="true" />
+                          移出
                         </button>
-                        <button
-                          type="button"
-                          className="btn"
-                          onClick={() => setConfirmRemove(false)}
-                        >
-                          取消
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-danger ux-btn-squish"
-                        disabled={saving}
-                        onClick={() => setConfirmRemove(true)}
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                        移出
-                      </button>
-                    )}
+                      )
+                    ) : null}
                   </div>
                 )}
               </div>

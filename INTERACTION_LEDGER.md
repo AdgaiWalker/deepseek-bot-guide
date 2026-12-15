@@ -56,7 +56,7 @@ flowchart TD
 | 墓碑编号 | 已否决反模式（禁止回退） | 认知损耗根因 | 机器断言 (`rule:selector`) |
 | :--- | :--- | :--- | :--- |
 | `TB-01` | 灰底衬底 + 居中圆角白卡片套小卡与双框按钮套娃 | 外框卡片喧宾夺主，破坏阅读呼吸感与单闭合边框原则 | `borderless_shell:.studio-login-stage,.studio-canvas` |
-| `TB-02` | 首屏静息态常驻展开新建表单与支流登记表单 | 95% 浏览/编辑场景无需建档，常驻表单强收视觉注意力税 | `rest_hidden:.inline-creator,.streams-drawer` |
+| `TB-02` | 首屏静息态常驻展开新建表单、搜索框与支流登记表单 | 95% 浏览/编辑场景无需建档或筛选，常驻表单强收视觉注意力税 | `rest_hidden:.inline-creator,.streams-drawer,.inline-search` |
 | `TB-03` | 登录主按钮被置灰锁死或埋在长篇说明文案后 | 阻断 3 秒盲看定位唯一核心入口 | `primary_enabled:#studio-primary-cta` |
 | `TB-04` | 自定义校验表单遗漏 `novalidate` | 浏览器原生气泡截胡提交，破坏就地报错聚焦链路 | `form_novalidate:.studio-form` |
 

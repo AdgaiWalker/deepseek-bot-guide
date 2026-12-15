@@ -88,6 +88,10 @@
       "pages": [
         {
           "doc": "log"
+        },
+        {
+          "doc": "stream-river-e2e-test",
+          "source": "iwalk:stream-river-e2e-test"
         }
       ]
     },

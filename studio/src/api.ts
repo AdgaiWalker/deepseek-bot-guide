@@ -12,7 +12,7 @@ export function resolveApiBase(): string {
 
 export function getStoredSessionToken(): string | null {
   try {
-    return window.sessionStorage.getItem(SESSION_KEY);
+    return window.sessionStorage.getItem(SESSION_KEY) || window.localStorage.getItem(SESSION_KEY);
   } catch {
     return null;
   }
@@ -20,8 +20,13 @@ export function getStoredSessionToken(): string | null {
 
 export function setStoredSessionToken(token: string | null): void {
   try {
-    if (token) window.sessionStorage.setItem(SESSION_KEY, token);
-    else window.sessionStorage.removeItem(SESSION_KEY);
+    if (token) {
+      window.sessionStorage.setItem(SESSION_KEY, token);
+      window.localStorage.setItem(SESSION_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(SESSION_KEY);
+      window.localStorage.removeItem(SESSION_KEY);
+    }
   } catch {
     // ignore storage errors
   }
@@ -125,6 +130,8 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const studioApi = {
   me: () => apiFetch<StudioUser>('/api/auth/me'),
+  pollAuthHandshake: (handshake: string) =>
+    apiFetch<{status: 'pending' | 'ready'; token?: string}>(`/api/auth/poll?handshake=${encodeURIComponent(handshake)}`),
   logout: () => apiFetch<void>('/api/auth/logout', {method: 'POST'}),
   getState: () => apiFetch<StudioRepoState>('/api/repo/state'),
   getDoc: (docId: string) => apiFetch<StudioDocDetail>(`/api/repo/doc/${encodeURIComponent(docId)}`),

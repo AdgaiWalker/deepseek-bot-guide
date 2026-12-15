@@ -1,4 +1,4 @@
-import {lazy, Suspense, useCallback, useEffect, useState} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {Activity, FileText, Globe, Inbox, LogIn, LogOut, RefreshCw, X} from 'lucide-react';
 import {
   getStoredSessionToken,
@@ -25,6 +25,12 @@ const TAB_TITLES: Record<TabKey | 'ingest', string> = {
   ingest: '收录 · Goodloop Studio',
 };
 
+function createHandshakeId(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function App() {
   const [user, setUser] = useState<StudioUser | null>(null);
   const [state, setState] = useState<StudioRepoState | null>(null);
@@ -33,6 +39,16 @@ export function App() {
   const [status, setStatus] = useState<{tone: 'ok' | 'err'; text: string} | null>(null);
   const [booting, setBooting] = useState(true);
   const [wideEditor, setWideEditor] = useState(false);
+  const pollTimerRef = useRef<number | null>(null);
+  const activeHandshakeRef = useRef<string | null>(null);
+
+  const stopHandshakePoll = useCallback(() => {
+    activeHandshakeRef.current = null;
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
 
   const {isEmbed, notifySynced} = useRiverEmbedBridge({
     riverId: 'goodloop',
@@ -85,11 +101,16 @@ export function App() {
     void loadAll();
   }, [loadAll]);
 
-  useEffect(() => {
-    const acceptToken = (token: string) => {
+  const acceptToken = useCallback(
+    (token: string) => {
+      stopHandshakePoll();
       setStoredSessionToken(token);
       void loadAll();
-    };
+    },
+    [loadAll, stopHandshakePoll],
+  );
+
+  useEffect(() => {
     const onAuthMessage = (event: MessageEvent) => {
       let expectedAuthOrigin = window.location.origin;
       const apiBase = resolveApiBase();
@@ -125,6 +146,7 @@ export function App() {
     }
 
     return () => {
+      stopHandshakePoll();
       window.removeEventListener('message', onAuthMessage);
       try {
         bc?.close();
@@ -132,19 +154,51 @@ export function App() {
         // ignore close errors
       }
     };
-  }, [loadAll]);
+  }, [acceptToken, stopHandshakePoll]);
+
+  const startHandshakePoll = useCallback(
+    (handshake: string) => {
+      stopHandshakePoll();
+      activeHandshakeRef.current = handshake;
+      let attempts = 0;
+      const tick = async () => {
+        if (activeHandshakeRef.current !== handshake) return;
+        attempts += 1;
+        try {
+          const res = await studioApi.pollAuthHandshake(handshake);
+          if (activeHandshakeRef.current !== handshake) return;
+          if (res.status === 'ready' && res.token) {
+            acceptToken(res.token);
+            return;
+          }
+        } catch {
+          // ignore transient poll errors and retry until timeout
+        }
+        if (attempts < 90 && activeHandshakeRef.current === handshake) {
+          pollTimerRef.current = window.setTimeout(() => void tick(), 1200);
+        }
+      };
+      pollTimerRef.current = window.setTimeout(() => void tick(), 1200);
+    },
+    [acceptToken, stopHandshakePoll],
+  );
 
   const handleLogin = async () => {
     const apiBase = resolveApiBase();
-    const popup = window.open(`${apiBase}/api/auth/login`, 'goodloop-studio-auth', 'width=520,height=640');
+    const handshake = createHandshakeId();
+    const popup = window.open(
+      `${apiBase}/api/auth/login?handshake=${encodeURIComponent(handshake)}`,
+      'goodloop-studio-auth',
+      'width=520,height=640',
+    );
+    startHandshakePoll(handshake);
     if (!popup) {
       try {
         const res = await fetch(`${apiBase}/api/auth/login?mode=json`);
         if (res.ok) {
           const data = (await res.json()) as {token?: string};
           if (data.token) {
-            setStoredSessionToken(data.token);
-            await loadAll();
+            acceptToken(data.token);
           }
         }
       } catch (err) {
@@ -273,6 +327,11 @@ export function App() {
               <LogIn size={15} aria-hidden="true" />
               GitHub 登录
             </button>
+            {candidate ? (
+              <p className="muted" style={{margin: 0, fontSize: 13}}>
+                登录后自动载入「{candidate.title}」
+              </p>
+            ) : null}
           </section>
         ) : (
           <Suspense

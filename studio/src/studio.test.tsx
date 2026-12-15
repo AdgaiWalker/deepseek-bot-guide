@@ -1,5 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {RIVER_EMBED_PROTOCOL_VERSION} from '@stream-river/core';
+import {App} from './App.tsx';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
 import {
   canLeaveGroup,
@@ -9,7 +11,7 @@ import {
   renameGroupInTree,
   reorderDocInTree,
 } from './tree-ops.ts';
-import {studioApi, type StudioRepoState} from './api.ts';
+import {setStoredSessionToken, studioApi, type StudioRepoState} from './api.ts';
 
 const MOCK_STATE: StudioRepoState = {
   headSha: 'abcdef1234567',
@@ -146,5 +148,70 @@ describe('Goodloop Studio tree-ops CRUD', () => {
     expect(deleted).not.toBeNull();
     expect(deleted!.children[1]?.children?.length).toBe(1);
     expect(deleteEmptyGroupInTree(MOCK_STATE.tree, 'beginner')).toBeNull();
+  });
+});
+
+describe('Goodloop Studio iframe handoff + handshake login', () => {
+  it('未登录收到 stream:handoff 时展示待载入提示，完成握手登录后自动进入收录工作台', async () => {
+    setStoredSessionToken(null);
+    window.history.replaceState({}, '', `/embed?embed=1&hostOrigin=${encodeURIComponent(window.location.origin)}`);
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue({closed: false} as Window);
+    const pollSpy = vi.spyOn(studioApi, 'pollAuthHandshake').mockResolvedValue({status: 'ready', token: 'sealed-jwe-token'});
+    const meSpy = vi.spyOn(studioApi, 'me').mockResolvedValue({
+      login: 'AdgaiWalker',
+      avatarUrl: '',
+      canPush: true,
+      repo: 'AdgaiWalker/deepseek-bot-guide',
+      branch: 'main',
+    });
+    const stateSpy = vi.spyOn(studioApi, 'getState').mockResolvedValue(MOCK_STATE);
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', {name: /GitHub 登录/})).toBeTruthy());
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: window.location.origin,
+        data: {
+          protocol: RIVER_EMBED_PROTOCOL_VERSION,
+          type: 'stream:init',
+          streamId: 'iwalk',
+          manifestUrl: 'https://www.iwalk.pro/.well-known/river.json',
+          locale: 'zh-CN',
+          theme: 'light',
+        },
+      }),
+    );
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: window.location.origin,
+        data: {
+          protocol: RIVER_EMBED_PROTOCOL_VERSION,
+          type: 'stream:handoff',
+          slug: 'bot',
+          title: '跨站移交测试文',
+          portableMarkdown: '# 1、章节\n\n测试正文。',
+          sourcePublic: true,
+          lang: 'zh-CN',
+        },
+      }),
+    );
+
+    await waitFor(() => expect(screen.getByText('登录后自动载入「跨站移交测试文」')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', {name: /GitHub 登录/}));
+
+    await waitFor(
+      () => {
+        expect(screen.getByRole('heading', {name: '跨站移交测试文'})).toBeTruthy();
+      },
+      {timeout: 4000},
+    );
+
+    openSpy.mockRestore();
+    pollSpy.mockRestore();
+    meSpy.mockRestore();
+    stateSpy.mockRestore();
+    setStoredSessionToken(null);
   });
 });

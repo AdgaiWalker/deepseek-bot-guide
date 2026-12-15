@@ -369,3 +369,34 @@ test('worker: ingest 持久化 sourceSha256，后续 scan 准确识别上游更�
   assert.equal(jfData.newItems.length, 1);
   assert.equal(jfData.newItems[0]?.item.title, 'Hello River');
 });
+
+test('worker: 跨站 iframe 一次性登录握手 /api/auth/poll 严守一次消费与格式校验', async () => {
+  const {gateway} = makeMockGateway();
+  const app = createStudioApp({
+    gateway,
+    envOverride: {SESSION_SECRET: TEST_SECRET, DEV_AUTH_ENABLED: 'true'},
+  });
+
+  const badPoll = await app.request('/api/auth/poll?handshake=short');
+  assert.equal(badPoll.status, 400);
+
+  const handshake = 'a'.repeat(64);
+  const pendingBefore = await app.request(`/api/auth/poll?handshake=${handshake}`);
+  assert.equal(pendingBefore.status, 200);
+  assert.equal(((await pendingBefore.json()) as {status: string}).status, 'pending');
+
+  const loginRes = await app.request(`/api/auth/login?handshake=${handshake}`);
+  assert.equal(loginRes.status, 200);
+
+  const readyPoll = await app.request(`/api/auth/poll?handshake=${handshake}`);
+  assert.equal(readyPoll.status, 200);
+  assert.equal(readyPoll.headers.get('cache-control'), 'no-store');
+  const readyJson = (await readyPoll.json()) as {status: string; token?: string};
+  assert.equal(readyJson.status, 'ready');
+  assert(typeof readyJson.token === 'string' && readyJson.token.length > 20);
+
+  // 严格一次消费，防重放
+  const replayPoll = await app.request(`/api/auth/poll?handshake=${handshake}`);
+  assert.equal(replayPoll.status, 200);
+  assert.equal(((await replayPoll.json()) as {status: string}).status, 'pending');
+});

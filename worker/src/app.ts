@@ -19,6 +19,12 @@ import {validateStreamsRegistry} from '../../src/domain/river.ts';
 import {GitHubRepoGateway, type RepoGateway} from './github.ts';
 import {sealSession, unsealSession, type StudioSessionPayload} from './session.ts';
 
+export interface AuthHandshakeStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, opts?: {expirationTtl?: number}): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 export interface WorkerEnv {
   GITHUB_REPO_OWNER?: string;
   GITHUB_REPO_NAME?: string;
@@ -29,6 +35,7 @@ export interface WorkerEnv {
   SESSION_SECRET?: string;
   /** 仅本地开发与沙盒 E2E 允许开启 */
   DEV_AUTH_ENABLED?: string;
+  AUTH_HANDSHAKES?: AuthHandshakeStore;
 }
 
 export interface CreateStudioAppOptions {
@@ -38,6 +45,8 @@ export interface CreateStudioAppOptions {
 }
 
 const DOC_ID_RE = /^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i;
+const HANDSHAKE_RE = /^[a-f0-9]{32,128}$/i;
+const HANDSHAKE_TTL_SEC = 120;
 
 function resolveEnv(cEnv: WorkerEnv | undefined, override?: Partial<WorkerEnv>): Required<Pick<WorkerEnv, 'GITHUB_REPO_OWNER' | 'GITHUB_REPO_NAME' | 'GITHUB_BRANCH' | 'STUDIO_ORIGIN' | 'SESSION_SECRET'>> & WorkerEnv {
   const merged = {...(cEnv ?? {}), ...(override ?? {})};
@@ -59,22 +68,24 @@ function getBearerToken(authHeader: string | undefined): string | null {
   return m?.[1]?.trim() || null;
 }
 
-function renderPopupCallbackHtml(studioOrigin: string, token: string): string {
+function renderPopupCallbackHtml(studioOrigin: string, token: string, hasHandshake = false): string {
   const safeOrigin = JSON.stringify(studioOrigin);
   const safeToken = JSON.stringify(token);
+  const safeHandshake = hasHandshake ? 'true' : 'false';
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Goodloop Studio 登录完成</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#111;background:#fafafa}a.btn{display:inline-block;margin-top:12px;padding:8px 14px;border-radius:8px;background:#111;color:#fff;text-decoration:none}</style>
 </head>
 <body><p id="msg">登录完成，正在返回 Goodloop Studio…</p>
 <div id="fallback" style="display:none">
-  <p>已获得登录会话，请直接进入独立 Studio：</p>
+  <p id="fallback-text">已获得登录会话，请直接进入独立 Studio：</p>
   <a class="btn" id="openStudio" href="#">直接进入独立 Studio</a>
 </div>
 <script>
 (function () {
   var studioOrigin = ${safeOrigin};
   var token = ${safeToken};
+  var hasHandshake = ${safeHandshake};
   var delivered = false;
   try {
     if (window.opener && !window.opener.closed) {
@@ -106,7 +117,14 @@ function renderPopupCallbackHtml(studioOrigin: string, token: string): string {
   setTimeout(function () {
     if (delivered) return;
     try { if (bc) bc.close(); } catch (e) {}
+    if (hasHandshake) {
+      var msgEl = document.getElementById('msg');
+      if (msgEl) msgEl.textContent = '登录已完成，正在同步至控制面（可关闭此窗口）';
+      window.close();
+      return;
+    }
     try { window.sessionStorage.setItem('goodloop_studio_session_jwe', token); } catch (e) {}
+    try { window.localStorage.setItem('goodloop_studio_session_jwe', token); } catch (e) {}
     var link = document.getElementById('openStudio');
     if (link) {
       link.setAttribute('href', studioOrigin);
@@ -117,7 +135,7 @@ function renderPopupCallbackHtml(studioOrigin: string, token: string): string {
     }
     var fb = document.getElementById('fallback');
     if (fb) fb.style.display = 'block';
-  }, 600);
+  }, 450);
 })();
 </script></body></html>`;
 }
@@ -227,6 +245,29 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
   const fetcher: typeof fetch = options?.fetchImpl
     ? (input, init) => options.fetchImpl!(input, init)
     : (input, init) => fetch(input, init);
+  const memoryHandshakes = new Map<string, {token: string; expiresAt: number}>();
+
+  const putHandshakeToken = async (env: WorkerEnv, handshake: string, token: string): Promise<void> => {
+    const key = `hs:${handshake}`;
+    if (env.AUTH_HANDSHAKES) {
+      await env.AUTH_HANDSHAKES.put(key, token, {expirationTtl: HANDSHAKE_TTL_SEC});
+      return;
+    }
+    memoryHandshakes.set(key, {token, expiresAt: Date.now() + HANDSHAKE_TTL_SEC * 1000});
+  };
+
+  const takeHandshakeToken = async (env: WorkerEnv, handshake: string): Promise<string | null> => {
+    const key = `hs:${handshake}`;
+    if (env.AUTH_HANDSHAKES) {
+      const value = await env.AUTH_HANDSHAKES.get(key);
+      if (value) await env.AUTH_HANDSHAKES.delete(key);
+      return value;
+    }
+    const entry = memoryHandshakes.get(key);
+    memoryHandshakes.delete(key);
+    if (!entry || entry.expiresAt < Date.now()) return null;
+    return entry.token;
+  };
 
   app.use('/api/*', async (c, next) => {
     const env = resolveEnv(c.env, options?.envOverride);
@@ -267,6 +308,8 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
   // 1. GET /api/auth/login
   app.get('/api/auth/login', async c => {
     const env = resolveEnv(c.env, options?.envOverride);
+    const rawHandshake = c.req.query('handshake')?.trim() ?? '';
+    const handshake = HANDSHAKE_RE.test(rawHandshake) ? rawHandshake : '';
     if (env.DEV_AUTH_ENABLED === 'true') {
       const gw = getGateway(env);
       const user = await gw.getUserAndPermissions('dev-local-token');
@@ -274,10 +317,11 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         {login: user.login, avatarUrl: user.avatarUrl, accessToken: 'dev-local-token', canPush: user.canPush},
         env.SESSION_SECRET,
       );
+      if (handshake) await putHandshakeToken(env, handshake, token);
       if (c.req.query('mode') === 'json') {
         return c.json({token, user});
       }
-      return c.html(renderPopupCallbackHtml(env.STUDIO_ORIGIN, token));
+      return c.html(renderPopupCallbackHtml(env.STUDIO_ORIGIN, token, Boolean(handshake)));
     }
     if (!env.GITHUB_CLIENT_ID) {
       return c.json({code: 'oauth-not-configured', message: '未配置 GITHUB_CLIENT_ID'}, 503);
@@ -292,7 +336,10 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     authorizeUrl.searchParams.set('redirect_uri', redirectUri);
     authorizeUrl.searchParams.set('scope', 'public_repo read:user');
     authorizeUrl.searchParams.set('state', state);
-    c.header('Set-Cookie', `gl_oauth_state=${state}; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=600`);
+    c.header('Set-Cookie', `gl_oauth_state=${state}; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=600`, {append: true});
+    if (handshake) {
+      c.header('Set-Cookie', `gl_oauth_handshake=${handshake}; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=600`, {append: true});
+    }
     return c.redirect(authorizeUrl.toString(), 302);
   });
 
@@ -303,6 +350,8 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     const state = c.req.query('state');
     const cookieHeader = c.req.header('Cookie') ?? '';
     const stateCookie = cookieHeader.match(/(?:^|;\s*)gl_oauth_state=([^;]+)/)?.[1];
+    const rawHandshake = cookieHeader.match(/(?:^|;\s*)gl_oauth_handshake=([^;]+)/)?.[1] ?? '';
+    const handshake = HANDSHAKE_RE.test(rawHandshake) ? rawHandshake : '';
     if (!code || !state || !stateCookie || state !== stateCookie) {
       return c.json({code: 'invalid-oauth-state', message: 'OAuth state 校验失败'}, 400);
     }
@@ -340,7 +389,27 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       },
       env.SESSION_SECRET,
     );
-    return c.html(renderPopupCallbackHtml(env.STUDIO_ORIGIN, sealed));
+    if (handshake) {
+      await putHandshakeToken(env, handshake, sealed);
+    }
+    c.header('Set-Cookie', 'gl_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
+    c.header('Set-Cookie', 'gl_oauth_handshake=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
+    return c.html(renderPopupCallbackHtml(env.STUDIO_ORIGIN, sealed, Boolean(handshake)));
+  });
+
+  // 2b. GET /api/auth/poll (one-time token handoff for storage-partitioned cross-site iframes)
+  app.get('/api/auth/poll', async c => {
+    const env = resolveEnv(c.env, options?.envOverride);
+    const handshake = c.req.query('handshake')?.trim() ?? '';
+    c.header('Cache-Control', 'no-store');
+    if (!HANDSHAKE_RE.test(handshake)) {
+      return c.json({code: 'invalid-handshake', message: '非法登录握手凭据'}, 400);
+    }
+    const token = await takeHandshakeToken(env, handshake);
+    if (!token) {
+      return c.json({status: 'pending'});
+    }
+    return c.json({status: 'ready', token});
   });
 
   // 3. GET /api/auth/me

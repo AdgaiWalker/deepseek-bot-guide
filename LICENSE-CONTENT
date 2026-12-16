@@ -1,0 +1,37 @@
+# Content License (`docs/`, `content/`, `i18n/`, `static/`)
+
+Copyright (c) 2026 Dora (AdgaiWalker) and respective stream authors.
+
+## 1. Base License: CC BY-NC-SA 4.0
+
+Unless explicitly stated otherwise on an individual page or stream manifest,
+all handbook documentation, articles, translations, directory curation
+(`content/goodloop-tree.json`), and media assets in `docs/`, `content/`,
+`i18n/`, and `static/` are licensed under the **Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)**.
+
+- Full Legal Code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+- Human-Readable Summary: https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+## 2. Additional Commercial Grant (CC+ / Personal Works by Dora · AdgaiWalker)
+
+For works authored and copyright-owned by Dora (AdgaiWalker):
+
+> **附加商业授权**：我倡导知识的公开流动，本人在此向所有人免费开放本作品的商业使用授权，只需保留署名与原文出处；如被用于欺诈、冒充原作者或恶意侵权，本人保留终止该商业授权的权利。
+>
+> **Additional Commercial Grant**: I advocate for open knowledge and grant
+> everyone free commercial use of my authored works in this repository,
+> provided attribution and the original source link are kept. I reserve the
+> right to revoke this commercial grant in cases of fraud, impersonation of
+> the original author, or malicious infringement.
+
+## 3. Third-Party Stream-Origin Works
+
+Works ingested from external independent blogs (streams) remain the copyright
+property of their respective authors. Goodloop holds a non-exclusive right to
+display, translate, and archive such works under the license declared by each
+original author, and preserves canonical attribution (`rel="canonical"` and
+source link).
+
+Software source code in this repository is licensed separately under `LICENSE`
+(MIT License).

@@ -219,9 +219,9 @@ test('knowledgePlugin 端到端：新增一篇文章自动出现在 content-log.
   const tree = JSON.parse(read('content/goodloop-tree.json')) as GoodloopTree;
   const handbook = tree.children.find(n => n.id === 'prompt-handbook');
   assert(handbook?.kind === 'section' && handbook.children);
-  const giveFirst = handbook.children.find(g => g.id === 'give-first');
-  assert(giveFirst);
-  giveFirst.pages.push({doc: 'brand-new-note', addedAt: '2026-12-25T10:00:00+08:00'});
+  const guide = handbook.children.find(g => g.id === 'guide');
+  assert(guide);
+  guide.pages.push({doc: 'brand-new-note', addedAt: '2026-12-25T10:00:00+08:00'});
   await writeFile(join(siteDir, 'content/goodloop-tree.json'), JSON.stringify(tree, null, 2));
 
   const baseUrl = '/';
@@ -232,8 +232,9 @@ test('knowledgePlugin 端到端：新增一篇文章自动出现在 content-log.
     siteConfig: {markdown: {format: 'detect'}, trailingSlash: false},
   } as Parameters<typeof knowledgePlugin>[0]);
 
+  const uniquePresetDocs = [...new Map(teamPreset.objects.map(node => [node.docId, {id: node.docId, anchor: node.anchor, ext: 'mdx' as const}])).values()];
   const docs = [
-    ...teamPreset.objects.map(node => ({id: node.docId, anchor: node.anchor, ext: 'mdx' as const})),
+    ...uniquePresetDocs,
     {id: 'brand-new-note', anchor: '', ext: 'md' as const},
   ].map(({id, anchor, ext}) => ({
     id,

@@ -92,7 +92,7 @@ test('sidebars 与顶栏从 goodloop-tree.json 派生：单页栏目不显示侧
   infoSection.pages.push({doc: 'extra-info', source: 'iwalk:extra-info'});
 
   const expandedSidebars = buildSidebarsFromTree(expandedTree);
-  assert.deepEqual(expandedSidebars.guide[1]?.items, ['new-intro', ...origGuideDocs]);
+  assert.deepEqual(expandedSidebars.guide[0]?.items, ['new-intro', ...origGuideDocs]);
   assert.deepEqual(expandedSidebars.information, [...origInfoDocs, 'extra-info']);
 
   const expandedNavbar = buildNavbarFromTree(expandedTree);
@@ -102,7 +102,7 @@ test('sidebars 与顶栏从 goodloop-tree.json 派生：单页栏目不显示侧
       typeof item === 'object' && item !== null && 'items' in item && item.label === 'Prompt 手册',
   );
   assert(dropdown);
-  assert.equal(dropdown.items.find(i => i.label === '入门')?.to, '/start/new-intro');
+  assert.equal(dropdown.items.find(i => i.label === '手册说明')?.to, '/start/new-intro');
 });
 
 test('关于在顶栏日志之后，独立页面不混入教学文章和侧栏', () => {

@@ -20,7 +20,7 @@ DS Bot v0.4.7「团队默认 Agent 预设」的双向查询样本。
 
 ## DIY Bot · 复核 Bot 配方
 
-[让两个 Bot 交接与复核](../docs/advanced.mdx)
+[工具与验证说明](../docs/tools.md)
 
 <a id="prompt"></a>
 
@@ -32,4 +32,4 @@ DS Bot v0.4.7「团队默认 Agent 预设」的双向查询样本。
 
 ## 工具 · Agent 预设对照检查
 
-[核对复核 Bot 配方](../docs/review-bot.mdx) · [重新采集上游读回](./capture-readback.mts)
+[Agent 预设对照检查](../docs/tools.md#verify-agent-preset) · [重新采集上游读回](./capture-readback.mts)

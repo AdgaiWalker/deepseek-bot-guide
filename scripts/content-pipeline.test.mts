@@ -130,8 +130,13 @@ test('公开投影与复制源字节一致，草稿和未列出页面不进入�
   const baseUrl = '/guide/';
   const plugin = knowledgePlugin({siteDir, baseUrl, generatedFilesDir: join(siteDir, '.docusaurus'),
     siteConfig: {markdown: {format: 'mdx'}, trailingSlash: false}} as Parameters<typeof knowledgePlugin>[0]);
+  const presetByDoc = new Map<string, {id: string; anchor: string}>();
+  for (const node of teamPreset.objects) {
+    const prev = presetByDoc.get(node.docId);
+    if (!prev || (!prev.anchor && node.anchor)) presetByDoc.set(node.docId, {id: node.docId, anchor: node.anchor});
+  }
   const docs = [
-    ...teamPreset.objects.map(node => ({id: node.docId, anchor: node.anchor})),
+    ...presetByDoc.values(),
     {id: 'visible', anchor: ''}, {id: 'unlisted', anchor: ''}, {id: 'draft', anchor: ''},
   ].map(({id, anchor}) => ({
     id, path: `docs/${id}.mdx`, source: `@site/docs/${id}.mdx`, title: id, anchor,
@@ -166,7 +171,7 @@ test('公开投影与复制源字节一致，草稿和未列出页面不进入�
     assert.equal(river.role, 'river');
   }
 
-  await writeFile(join(outDir, 'start/information.html'), '<h2 id="changed">Heading</h2>');
+  await writeFile(join(outDir, 'start/tools.html'), '<h2 id="changed">Heading</h2>');
   await assert.rejects(async () => plugin.postBuild!({outDir} as Parameters<NonNullable<typeof plugin.postBuild>>[0]),
     /缺少正文锚点/);
 });

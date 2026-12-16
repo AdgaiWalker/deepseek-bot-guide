@@ -18,10 +18,8 @@ const [{locales, localeConfigs}, originalCode] = await Promise.all([
 ]);
 assert(locales.length, '构建缺少语言配置');
 const publicRoutes = [
-  '', 'about', 'start/handbook', 'start/apprentice', 'start/advanced', 'start/advanced#review-handoff',
-  'start/install#download', 'start/install#configure', 'start/install#verify',
-  'start/first-task#assign', 'start/first-task#review', 'start/first-task#tools', 'start/first-task#transfer',
-  'start/information', 'start/tools', 'start/log', 'start/review-bot',
+  '', 'about', 'start/handbook',
+  'start/information', 'start/tools', 'start/log',
 ];
 const hrefs = html => [...html.matchAll(/\bhref="([^"]+)"/g)].map(([, link]) => link.replaceAll('&amp;', '&'));
 const mdLinks = (text, from) => [...text.matchAll(/\]\(([^\s)]+)\)/g)].map(([, h]) => new URL(h, from));
@@ -117,16 +115,8 @@ async function verifyLocale(locale) {
         assert.match(html, /<figcaption>[\s\S]*dora[\s\S]*DIYBOT[\s\S]*<\/figcaption>/);
       } else if (path === baseUrl) {
         assert.equal((html.match(/id="explore"/g) ?? []).length, 1, `${locale} 探索路牌应恰好一块`);
-        assert(html.includes(`href="${documentPermalinks['first-task']}"`), '缺少首课链接');
+        assert(html.includes(`href="${documentPermalinks['handbook']}"`), '缺少手册说明链接');
       } else assert.equal((html.match(/<button[^>]*class="copyPage_/g) ?? []).length, 1, `${path} 缺少整页复制`);
-      if (path === documentPermalinks['first-task']) {
-        for (const id of ['first-assignment-copy', 'compare-sources-copy'])
-          assert.equal(html.split(`id="${id}"`).length, 2, `${path} 缺少唯一复制入口 ${id}`);
-        const checklist = [...html.matchAll(/<label><input type="checkbox"><span>([^<]*)<\/span>/g)];
-        assert.equal(checklist.length, knowledge.checklistCount);
-        assert(checklist.length > 0 && checklist.every(m => m[1].trim()), `${locale} 缺少非空验收项`);
-        assert.equal(checklist.length, expectedChecks, '验收项数量与原文不符');
-      }
       const switches = new Map([...html.matchAll(/<a href="([^"]+)"[^>]* lang="([^"]+)"/g)].map(([, h, l]) => [l, h]));
       for (const target of locales)
         assert.equal(switches.get(localeConfigs[target].htmlLang), localeConfigs[target].baseUrl + rel, `${path} 切换到 ${target} 未保留页面`);
@@ -140,13 +130,13 @@ async function verifyLocale(locale) {
     const mark = `id="${decodeURIComponent(hash.slice(1))}"`;
     for (const html of pages.get(pathname)) assert(html.includes(mark), `${target} 缺少正文锚点`);
   }
-  for (const [route, groups] of [['start/install', [baseUrl + 'start/first-task']], ['start/review-bot', [baseUrl + 'start/advanced']], ['start/information', []]]) {
+  for (const [route, groups] of [['start/handbook', [baseUrl + 'start/handbook']], ['start/information', []]]) {
     for (const html of pages.get(new URL(baseUrl + route, base).pathname)) {
       const active = [...html.matchAll(/<a\b[^>]*class="[^"]*handbook-entry[^"]*dropdown__link--active[^"]*"[^>]*href="([^"]+)"[^>]*>/g)].map(m => m[1]);
       assert.deepEqual(active, groups, `${route} 的顶栏栏目高亮不一致`);
     }
   }
-  for (const [entry, peer] of [[entries.log, entries.recipe], [entries.recipe, entries.log]]) {
+  for (const [entry, peer] of [[entries.log, entries.recipe]]) {
     const href = peer.links.find(l => l.id === entry.objectId)?.href;
     assert(href, `${entry.objectId} 缺少反查入口`);
     const path = new URL(href, base).pathname;

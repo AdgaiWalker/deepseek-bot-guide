@@ -1,8 +1,10 @@
 ---
 title: "Novidades"
 hide_title: true
+hide_table_of_contents: true
 ---
 
+import ContentLog from '@site/src/components/ContentLog';
 import CopyPage from '@site/src/components/CopyPage';
 import KnowledgeLinks from '@site/src/components/KnowledgeLinks';
 
@@ -12,13 +14,12 @@ import KnowledgeLinks from '@site/src/components/KnowledgeLinks';
 
 </CopyPage>
 
-Mudanças que afetam o trabalho dos bots, tarefas envolvidas, ajustes necessários e como conferir os resultados.
+Todo artigo novo ou incorporado aparece aqui automaticamente.
 
-- Etapas do manual [Primeiros passos](./first-task.mdx) · [Prática](./apprentice.mdx) · [Avançado](./advanced.mdx)
-- [DS Bot · Notas da versão](https://github.com/Fei-Craft/DS-Bot/releases)
+<ContentLog />
 
 ## Perfil de equipe na v0.4.7 {/* #team-agent-preset */}
 
 É possível definir um perfil da equipe para novos bots. Diferencie bots existentes, novos com herança e novos com escolha explícita. [Notas do DS Bot v0.4.7](https://github.com/Fei-Craft/DS-Bot/releases/tag/v0.4.7)
 
-<KnowledgeLinks entry="log" />
+<KnowledgeLinks entry="log" collapsed />

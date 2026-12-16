@@ -19,78 +19,8 @@
           "kind": "group",
           "pages": [
             {
-              "doc": "handbook"
-            }
-          ]
-        },
-        {
-          "id": "beginner",
-          "title": "入门",
-          "kind": "group",
-          "pages": [
-            {
-              "doc": "first-task"
-            },
-            {
-              "doc": "install"
-            },
-            {
-              "doc": "bot",
-              "source": "iwalk:bot",
-              "sourceSha256": "sha256:a58bf08a88b1d56be7f368cb861384fc5f7e3eb6b285243988322930646dab40"
-            }
-          ]
-        },
-        {
-          "id": "apprentice",
-          "title": "学徒",
-          "kind": "group",
-          "pages": [
-            {
-              "doc": "apprentice"
-            }
-          ]
-        },
-        {
-          "id": "expert",
-          "title": "高手",
-          "kind": "group",
-          "pages": [
-            {
-              "doc": "advanced"
-            },
-            {
-              "doc": "review-bot"
-            }
-          ]
-        },
-        {
-          "id": "give-first",
-          "title": "先用上",
-          "kind": "group",
-          "pages": [
-            {
-              "doc": "learn-by-constants"
-            }
-          ]
-        },
-        {
-          "id": "toolkits",
-          "title": "工具与工作流",
-          "kind": "group",
-          "pages": [
-            {
-              "doc": "local-rules-card"
-            }
-          ]
-        },
-        {
-          "id": "co-create",
-          "title": "一起解",
-          "kind": "group",
-          "pages": [
-            {
-              "doc": "ai-limit-map"
+              "doc": "handbook",
+              "addedAt": "2026-12-05"
             }
           ]
         }
@@ -102,7 +32,8 @@
       "kind": "section",
       "pages": [
         {
-          "doc": "information"
+          "doc": "information",
+          "addedAt": "2026-12-04"
         }
       ]
     },
@@ -112,7 +43,8 @@
       "kind": "section",
       "pages": [
         {
-          "doc": "tools"
+          "doc": "tools",
+          "addedAt": "2026-12-04"
         }
       ]
     },

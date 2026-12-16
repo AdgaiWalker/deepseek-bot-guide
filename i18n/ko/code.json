@@ -667,5 +667,14 @@
   },
   "docMeta.status.archived": {
     "message": "보관됨"
+  },
+  "contentLog.aria": {
+    "message": "문서 업데이트 기록"
+  },
+  "contentLog.empty": {
+    "message": "아직 문서 업데이트 기록이 없습니다."
+  },
+  "contentLog.undated": {
+    "message": "이전"
   }
 }

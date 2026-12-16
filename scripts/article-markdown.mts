@@ -24,7 +24,8 @@ export function articleMarkdown(source: string, title: string, tasks: Record<str
         while (tasks[key].includes(fence)) fence += '~';
         return `### ${label}\n\n${fence}markdown\n${tasks[key].trim()}\n${fence}`;
       })
-    .replace(/^<KnowledgeLinks entry="(log|recipe)" \/>[ \t]*\r?$/gm, '<!-- diybot-knowledge:$1 -->')
+    .replace(/^<KnowledgeLinks entry="(log|recipe)"(?:\s+[^>]*)?\s*\/>[ \t]*\r?$/gm, '<!-- diybot-knowledge:$1 -->')
+    .replace(/^<ContentLog(?:\s+[^>]*)?\s*\/>[ \t]*\r?$/gm, '<!-- diybot-content-log -->')
     .replace(/^<ReviewChecklist \/>[ \t]*\r?$/gm, () => tasks['review-checklist'].replace(/^# .+\r?\n/m, '').trim())
     .replace(/\n{3,}/g, '\n\n')).trim();
   const body = /^# |^[^\n]+\r?\n=+\s*(?:\r?\n|$)/.test(clean) ? clean : `# ${title}\n\n${clean}`;

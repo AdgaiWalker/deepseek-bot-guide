@@ -25,9 +25,8 @@ test('生成的站点文件和依赖不进入 Git', () => {
 });
 
 test('语言和显示名不改变栏目身份', () => {
-  assert.equal(handbookGroupId(firstLesson()), 'beginner');
-  assert.equal(handbookGroupId('install'), 'beginner');
-  assert.equal(handbookGroupId('review-bot'), 'expert');
+  assert.equal(handbookGroupId(firstLesson()), 'guide');
+  assert.equal(handbookGroupId('handbook'), 'guide');
   assert.equal(handbookGroupId('tools'), undefined);
   assert.equal(handbookGroupId('diagnostics/no-reply', [{
     id: 'diagnostics', title: '入门', kind: 'group', pages: [{doc: 'diagnostics/no-reply'}],
@@ -55,8 +54,7 @@ test('语言和显示名不改变栏目身份', () => {
 });
 
 test('顶栏栏目按侧栏的文档身份高亮，支持嵌套文件和子目录', () => {
-  assert.equal(handbookGroup('install'), '入门');
-  assert.equal(handbookGroup('review-bot'), '高手');
+  assert.equal(handbookGroup('handbook'), '手册说明');
   assert.equal(handbookGroup('tools'), undefined);
   assert.equal(handbookGroup('diagnostics/no-reply', [{
     label: '入门',

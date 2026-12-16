@@ -507,3 +507,93 @@ test('worker: 共创准入开关默认仅站长可用，开启后允许协作者
   const rCollabRevoked = await app.request('/api/repo/state', {headers: {Authorization: `Bearer ${collabToken}`}});
   assert.equal(rCollabRevoked.status, 403);
 });
+
+test('worker: create_doc 与首次 ingest_stream_item 自动写入 addedAt，二次更新水流保留原 addedAt', async () => {
+  const {gateway, calls} = makeMockGateway({canPush: true, login: 'AdgaiWalker'});
+  const app = createStudioApp({
+    gateway,
+    envOverride: {SESSION_SECRET: TEST_SECRET, DEV_AUTH_ENABLED: 'true', GITHUB_REPO_OWNER: 'AdgaiWalker'},
+  });
+  const token = await sealSession(
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 'owner-tok', canPush: true},
+    TEST_SECRET,
+  );
+
+  // 1. create_doc 自动写入 addedAt
+  const rCreate = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'create_doc',
+      docId: 'fresh-note',
+      title: '新笔记',
+      groupId: 'tools',
+      content: '---\ntitle: 新笔记\n---\n\n# 新笔记\n\n内容。\n',
+    }),
+  });
+  assert.equal(rCreate.status, 200);
+  const treeAfterCreate = JSON.parse(
+    calls.at(-1)!.plan.upsert.find(f => f.path === 'content/goodloop-tree.json')!.content,
+  ) as {children: Array<{id: string; pages?: Array<{doc: string; addedAt?: string}>}>};
+  const createdPage = treeAfterCreate.children.find(n => n.id === 'tools')?.pages?.find(p => p.doc === 'fresh-note');
+  assert.match(createdPage?.addedAt ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/);
+
+  // 2. 首次 ingest_stream_item 自动写入 addedAt
+  const rIngest = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'ingest_stream_item',
+      streamId: 'iwalk',
+      slug: 'stream-note',
+      docId: 'stream-note',
+      title: '水流新文',
+      groupId: 'tools',
+      streamOrigin: 'https://www.iwalk.pro',
+      format: 'portable-markdown/v1',
+      rawContent: '# 水流新文\n\n第一版。\n',
+    }),
+  });
+  assert.equal(rIngest.status, 200);
+  const treeAfterIngest = JSON.parse(
+    calls.at(-1)!.plan.upsert.find(f => f.path === 'content/goodloop-tree.json')!.content,
+  ) as {children: Array<{id: string; pages?: Array<{doc: string; addedAt?: string}>}>};
+  const ingestedPage = treeAfterIngest.children.find(n => n.id === 'tools')?.pages?.find(p => p.doc === 'stream-note');
+  assert.match(ingestedPage?.addedAt ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/);
+
+  // 3. 修改已存在页面时保留原有 addedAt
+  const fixedDate = '2026-12-10';
+  const origGetRepoState = gateway.getRepoState.bind(gateway);
+  gateway.getRepoState = async tok => {
+    const st = await origGetRepoState(tok);
+    const toolsNode = (st.tree.children as Array<{id: string; pages?: Array<{doc: string; source?: string; addedAt?: string}>}>).find(
+      n => n.id === 'tools',
+    );
+    toolsNode?.pages?.push({doc: 'existing-stream', source: 'iwalk:existing-stream', addedAt: fixedDate});
+    return st;
+  };
+  const rUpdate = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'ingest_stream_item',
+      streamId: 'iwalk',
+      slug: 'existing-stream',
+      docId: 'existing-stream',
+      title: '旧文更新',
+      groupId: 'tools',
+      streamOrigin: 'https://www.iwalk.pro',
+      format: 'portable-markdown/v1',
+      rawContent: '# 旧文更新\n\n第二版。\n',
+    }),
+  });
+  assert.equal(rUpdate.status, 200);
+  const treeAfterUpdate = JSON.parse(
+    calls.at(-1)!.plan.upsert.find(f => f.path === 'content/goodloop-tree.json')!.content,
+  ) as {children: Array<{id: string; pages?: Array<{doc: string; addedAt?: string}>}>};
+  const updatedPage = treeAfterUpdate.children.find(n => n.id === 'tools')?.pages?.find(p => p.doc === 'existing-stream');
+  assert.equal(updatedPage?.addedAt, fixedDate);
+});

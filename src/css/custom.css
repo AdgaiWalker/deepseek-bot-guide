@@ -378,6 +378,11 @@ html.docs-doc-page {scrollbar-gutter: stable;}
     flex-grow: 0;
     flex-basis: min(100%, 48rem);
   }
+  .docs-doc-page .theme-layout-main:not(:has(.theme-doc-sidebar-container)) main > .container > .row > .col:only-child {
+    flex-grow: 0;
+    flex-basis: min(100%, 52rem);
+    margin-inline: auto;
+  }
   .theme-doc-sidebar-container .menu__link {min-block-size: 2.25rem;}
   .theme-doc-markdown table {display: table; width: 100%;}
 }

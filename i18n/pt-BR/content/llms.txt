@@ -3,11 +3,6 @@
 > Deixe a rotina com o bot e reserve sua energia para explorar. Escolha algo que queira entender, experimentar ou criar e peça ao DeepSeek Bot que faça uma pequena parte.
 
 - [Como usar este manual](./start/handbook)
-- [Instalação e conexão](./start/install)
-- [Compare três fontes e tome uma decisão](./start/first-task)
-- [Transforme um bom resultado em uma tarefa reutilizável](./start/apprentice)
-- [Repasse e revisão entre dois bots](./start/advanced)
-- [Configurar o bot revisor](./start/review-bot)
 - [Recursos](./start/information)
 - [Ferramentas](./start/tools)
 - [Novidades](./start/log)

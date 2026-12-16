@@ -81,10 +81,10 @@ test('sidebars 与顶栏从 goodloop-tree.json 派生：单页栏目不显示侧
   const expandedTree: GoodloopTree = structuredClone(goodloopTree);
   const handbook = expandedTree.children.find(n => n.id === 'prompt-handbook');
   assert(handbook?.kind === 'section' && handbook.children);
-  const beginner = handbook.children.find(g => g.id === 'beginner');
-  assert(beginner);
-  const origBeginnerDocs = beginner.pages.map(p => p.doc);
-  beginner.pages.unshift({doc: 'new-intro', source: 'iwalk:new-intro'});
+  const guide = handbook.children.find(g => g.id === 'guide');
+  assert(guide);
+  const origGuideDocs = guide.pages.map(p => p.doc);
+  guide.pages.unshift({doc: 'new-intro', source: 'iwalk:new-intro'});
 
   const infoSection = expandedTree.children.find(n => n.id === 'information');
   assert(infoSection?.kind === 'section' && infoSection.pages);
@@ -92,7 +92,7 @@ test('sidebars 与顶栏从 goodloop-tree.json 派生：单页栏目不显示侧
   infoSection.pages.push({doc: 'extra-info', source: 'iwalk:extra-info'});
 
   const expandedSidebars = buildSidebarsFromTree(expandedTree);
-  assert.deepEqual(expandedSidebars.guide[1]?.items, ['new-intro', ...origBeginnerDocs]);
+  assert.deepEqual(expandedSidebars.guide[1]?.items, ['new-intro', ...origGuideDocs]);
   assert.deepEqual(expandedSidebars.information, [...origInfoDocs, 'extra-info']);
 
   const expandedNavbar = buildNavbarFromTree(expandedTree);
@@ -215,19 +215,8 @@ test('允许空的草稿分组进入 goodloop-tree.json，公开侧栏与顶栏�
   assert(hbNav && 'items' in hbNav && Array.isArray(hbNav.items));
   assert.equal(hbNav.items.some(i => typeof i === 'object' && i && 'label' in i && i.label === '待收录草稿'), false);
 
-  // 三个内置空框架分组（先用上 / 工具与工作流 / 一起解）存在且合法，空时自动从公开侧栏和顶栏省略
+  // 公开侧栏自动忽略空分组
   const liveHandbook = goodloopTree.children.find(n => n.id === 'prompt-handbook');
   assert(liveHandbook?.kind === 'section' && liveHandbook.children);
-  for (const [id, title] of [
-    ['give-first', '先用上'],
-    ['toolkits', '工具与工作流'],
-    ['co-create', '一起解'],
-  ] as const) {
-    const group = liveHandbook.children.find(g => g.id === id);
-    assert(group, `goodloop-tree.json 缺少框架分组 ${id}`);
-    assert.equal(group.title, title);
-    if (group.pages.length === 0) {
-      assert.equal(buildSidebarsFromTree(goodloopTree).guide.some(cat => cat.label === title), false);
-    }
-  }
+  assert(liveHandbook.children.some(g => g.id === 'guide'));
 });

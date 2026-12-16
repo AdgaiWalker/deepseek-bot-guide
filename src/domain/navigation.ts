@@ -2,6 +2,27 @@ import * as v from 'valibot';
 
 export const docBase = 'start';
 export const streamSourcePattern = /^[a-z][a-z0-9-]{1,31}:[A-Za-z0-9][\w-]*(?:\/[\w-]+)*$/;
+const isoDatePattern = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+
+export function isValidIsoDate(value: string): boolean {
+  const match = isoDatePattern.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+    return false;
+  }
+  if (match[4] !== undefined) {
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6]);
+    if (hour > 23 || minute > 59 || second > 59) return false;
+    if (Number.isNaN(Date.parse(value))) return false;
+  }
+  return true;
+}
 
 // Construct the schema only during validation. The browser only needs docBase.
 function navigationSchema() {
@@ -9,11 +30,13 @@ function navigationSchema() {
   const common = {id: name, title: name};
   const route = v.pipe(name, v.regex(/^\/[\w-]+(?:\/[\w-]+)*$/));
   const source = v.pipe(name, v.regex(streamSourcePattern, 'source 必须是 <streamId>:<slug> 坐标'));
+  const addedAt = v.pipe(name, v.check(isValidIsoDate, 'addedAt 必须是合法的 YYYY-MM-DD 或 ISO-8601 时间'));
   const page = v.object({
     doc: v.pipe(name, v.regex(/^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i)),
     source: v.optional(source),
     sourcePublic: v.optional(v.boolean()),
     sourceSha256: v.optional(v.pipe(v.string(), v.nonEmpty())),
+    addedAt: v.optional(addedAt),
   });
   const pages = v.pipe(v.array(page), v.nonEmpty());
   const groupPages = v.array(page);

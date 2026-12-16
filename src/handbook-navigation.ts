@@ -8,8 +8,8 @@ export const handbookGroups = (tree = goodloopTree) =>
 
 const groups = handbookGroups();
 export function firstLesson() {
-  const doc = groups.find(g => g.id === 'beginner')?.pages[0]?.doc;
-  if (!doc) throw Error('手册缺少入门首课');
+  const doc = groups.find(g => g.id === 'beginner')?.pages[0]?.doc ?? groups.find(g => g.pages.length > 0)?.pages[0]?.doc;
+  if (!doc) throw Error('手册缺少可读页面');
   return doc;
 }
 

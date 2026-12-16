@@ -8,23 +8,19 @@
 
 ## 安裝
 
-- [安裝指引](./start/install): 下載桌面版、配置一個模型並確認能收到回覆。
 - [官方釋出頁](https://github.com/Fei-Craft/DS-Bot/releases/latest): 獲取正式版本的桌面安裝包。
 
 ## 第一課
 
-- [教程](./start/first-task): 人讀版本，含糾偏練習和驗收方法。
 - [首課完整派單](./tasks/first-assignment.md): 用於試跑首課，包含硬條件和三份資料。
 - [通用空白派單](./tasks/compare-sources.md): 使用者提供自己的決定與材料時使用。
 - [驗收清單](./tasks/review-checklist.md): 逐項核對結果並決定下一步。
 
 ## 繼續實踐
 
-- [把跑通的任務變成派單](./start/apprentice): 練習複用一份已驗收的任務。
-- [讓兩個 Bot 交接與複核](./start/advanced): 從一次可以手動核對的交接開始。
 - [資訊](./start/information): 查詢賬號、服務和執行條件。
 - [工具](./start/tools): 查詢模板與工具。
-- [日誌](./start/log): 檢視影響團隊工作的變化。
+- [日誌](./start/log): 按時間檢視每次新上傳與收錄的文章更新。
 
 ## 團隊預設 Agent 預設
 

@@ -3,11 +3,6 @@
 > Let your bot take care of the routine work so you can explore. Pick something you want to understand, try or build. Give DeepSeek Bot one small part of it.
 
 - [How to use this handbook](./start/handbook)
-- [Set up DS Bot](./start/install)
-- [Compare three sources and make a decision](./start/first-task)
-- [Turn a successful task into a reusable brief](./start/apprentice)
-- [Handoff and review with two bots](./start/advanced)
-- [Reviewer bot setup](./start/review-bot)
 - [Resources](./start/information)
 - [Tools](./start/tools)
 - [Updates](./start/log)

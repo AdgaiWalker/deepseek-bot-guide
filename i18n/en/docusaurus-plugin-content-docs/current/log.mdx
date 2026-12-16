@@ -1,8 +1,10 @@
 ---
 title: "Updates"
 hide_title: true
+hide_table_of_contents: true
 ---
 
+import ContentLog from '@site/src/components/ContentLog';
 import CopyPage from '@site/src/components/CopyPage';
 import KnowledgeLinks from '@site/src/components/KnowledgeLinks';
 
@@ -12,13 +14,12 @@ import KnowledgeLinks from '@site/src/components/KnowledgeLinks';
 
 </CopyPage>
 
-Track changes that affect how bots work. Each entry explains the impact on your task, what to adjust and how to check it.
+Every new or collected article appears here automatically.
 
-- Learning paths [Getting started](./first-task.mdx) · [Practice](./apprentice.mdx) · [Advanced](./advanced.mdx)
-- [DS Bot · Release notes](https://github.com/Fei-Craft/DS-Bot/releases)
+<ContentLog />
 
 ## v0.4.7 default team agent preset {/* #team-agent-preset */}
 
 New bots can inherit a team agent preset. Distinguish existing bots from new bots with an inherited or explicitly chosen preset. [DS Bot v0.4.7 release notes](https://github.com/Fei-Craft/DS-Bot/releases/tag/v0.4.7)
 
-<KnowledgeLinks entry="log" />
+<KnowledgeLinks entry="log" collapsed />

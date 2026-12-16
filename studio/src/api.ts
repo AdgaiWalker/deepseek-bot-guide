@@ -55,9 +55,9 @@ export interface StudioTreeNode {
     id: string;
     title: string;
     kind: 'group';
-    pages: Array<{doc: string; source?: string; sourcePublic?: boolean}>;
+    pages: Array<{doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string; addedAt?: string}>;
   }>;
-  pages?: Array<{doc: string; source?: string; sourcePublic?: boolean}>;
+  pages?: Array<{doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string; addedAt?: string}>;
 }
 
 export interface StudioRepoState {

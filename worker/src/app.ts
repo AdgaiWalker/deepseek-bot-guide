@@ -207,6 +207,21 @@ async function computeSha256Hex(text: string): Promise<string> {
   return `sha256:${Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
+function nowIsoInShanghai(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00';
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}+08:00`;
+}
+
 async function normalizeStreamManifest(
   parsed: Record<string, unknown>,
   target: {id: string; name: string; manifestUrl: string},
@@ -782,16 +797,17 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         return c.json({code: 'invalid-payload', message: '缺少合法 docId 或 groupId'}, 400);
       }
       const nextTree = structuredClone(currentTree);
+      const addedAt = nowIsoInShanghai();
       let inserted = false;
       for (const node of nextTree.children) {
         if (node.kind !== 'section') continue;
         if (node.id === groupId && node.pages) {
-          node.pages.push({doc: docId});
+          node.pages.push({doc: docId, addedAt});
           inserted = true;
         } else if (node.children) {
           const g = node.children.find(ch => ch.id === groupId);
           if (g) {
-            g.pages.push({doc: docId});
+            g.pages.push({doc: docId, addedAt});
             inserted = true;
           }
         }
@@ -937,16 +953,10 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       const sourceCoord = `${streamId}:${slug}`;
       const providedSha = typeof body.sourceSha256 === 'string' && body.sourceSha256.trim() ? body.sourceSha256.trim() : '';
       const resolvedSha256 = providedSha || (rawContent ? await computeSha256Hex(rawContent) : '');
-      const pageEntry = {
-        doc: docId,
-        source: sourceCoord,
-        ...(sourcePublic ? {} : {sourcePublic: false}),
-        ...(resolvedSha256 ? {sourceSha256: resolvedSha256} : {}),
-      };
 
       // Update in-place if docId already exists (moving if user chose a different groupId); otherwise insert into groupId
       let existingGroupId: string | null = null;
-      let existingList: Array<{doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string}> | null = null;
+      let existingList: Array<{doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string; addedAt?: string}> | null = null;
       let existingIdx = -1;
       for (const node of nextTree.children) {
         if (node.kind !== 'section') continue;
@@ -968,6 +978,15 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
           }
         }
       }
+
+      const existingAddedAt = existingList && existingIdx >= 0 ? existingList[existingIdx]?.addedAt : undefined;
+      const pageEntry = {
+        doc: docId,
+        source: sourceCoord,
+        ...(sourcePublic ? {} : {sourcePublic: false}),
+        ...(resolvedSha256 ? {sourceSha256: resolvedSha256} : {}),
+        addedAt: existingAddedAt ?? nowIsoInShanghai(),
+      };
 
       const appendToGroup = (targetGroupId: string): boolean => {
         for (const node of nextTree.children) {

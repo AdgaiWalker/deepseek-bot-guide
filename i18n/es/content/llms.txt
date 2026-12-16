@@ -3,11 +3,6 @@
 > Deja las tareas repetitivas al bot y reserva tu energía para explorar. Elige algo que quieras entender, probar o crear y encarga una pequeña parte a DeepSeek Bot.
 
 - [Cómo usar este manual](./start/handbook)
-- [Instalación y conexión](./start/install)
-- [Compara tres fuentes y toma una decisión](./start/first-task)
-- [Convierte un buen resultado en un encargo reutilizable](./start/apprentice)
-- [Traspaso y revisión entre dos bots](./start/advanced)
-- [Configurar el bot revisor](./start/review-bot)
 - [Recursos](./start/information)
 - [Herramientas](./start/tools)
 - [Novedades](./start/log)

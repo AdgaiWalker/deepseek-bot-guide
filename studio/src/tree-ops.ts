@@ -7,7 +7,7 @@ export interface EditableGroup {
   label: string;
   title: string;
   isSubGroup: boolean;
-  pages: Array<{doc: string; source?: string; sourcePublic?: boolean}>;
+  pages: Array<{doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string; addedAt?: string}>;
 }
 
 export interface DocLocation {
@@ -97,7 +97,7 @@ export function moveDocInTree(tree: StudioTree, docId: string, targetGroupId: st
   if (!loc || loc.groupId === targetGroupId || !canLeaveGroup(loc)) return null;
 
   const next = structuredClone(tree);
-  let moved: {doc: string; source?: string; sourcePublic?: boolean} | null = null;
+  let moved: {doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string; addedAt?: string} | null = null;
 
   for (const node of next.children) {
     if (node.kind !== 'section') continue;

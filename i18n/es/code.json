@@ -667,5 +667,14 @@
   },
   "docMeta.status.archived": {
     "message": "Archivado"
+  },
+  "contentLog.aria": {
+    "message": "Registro de artículos"
+  },
+  "contentLog.empty": {
+    "message": "Todavía no hay actualizaciones de artículos."
+  },
+  "contentLog.undated": {
+    "message": "Anteriores"
   }
 }

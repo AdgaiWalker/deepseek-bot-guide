@@ -1,12 +1,15 @@
+import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdir, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {dirname, isAbsolute, join} from 'node:path';
+import {promisify} from 'node:util';
 import {readOutputHTMLFile} from '@docusaurus/utils';
 import type {LoadedVersion} from '@docusaurus/plugin-content-docs';
 import type {LoadContext, Plugin} from '@docusaurus/types';
 import {teamPreset} from '../../content/knowledge/team-preset.ts';
 import {resolveArticleLinks} from '../../scripts/article-markdown.mts';
 import {prepareTasks} from '../../scripts/prepare-content.mts';
+import {buildContentLog, extractArticleSummary, normalizeLogDate} from '../../src/domain/content-log.ts';
 import {validateGoodloopTree, type GoodloopTree} from '../../src/domain/navigation.ts';
 import {
   attachStreamAttributionMarkdown,
@@ -20,7 +23,15 @@ import {
   type StreamIdentity,
 } from '../../src/domain/river.ts';
 import {checklistItems} from '../../src/knowledge/checklist.ts';
-import {documentKey, expandKnowledge, knowledgeMarkdown, type KnowledgePluginData, type PublicKnowledge, type SearchRecord} from '../../src/knowledge/public.ts';
+import {
+  documentKey,
+  expandContentLog,
+  expandKnowledge,
+  knowledgeMarkdown,
+  type KnowledgePluginData,
+  type PublicKnowledge,
+  type SearchRecord,
+} from '../../src/knowledge/public.ts';
 import {publicUpdate} from '../../src/knowledge/updates.ts';
 import {buildKnowledge} from './graph.ts';
 import {projectReadbacks} from './readbacks.ts';
@@ -28,8 +39,77 @@ import {buildSearchCatalog, projectArticle, searchText} from './search.ts';
 
 export {buildKnowledge, projectReadbacks};
 
+const execFileAsync = promisify(execFile);
+
 type DocsMetadata = {loadedVersions: Pick<LoadedVersion, 'docs'>[]};
 type CachedArticle = {source: string; title: string; href: string; article: Awaited<ReturnType<typeof projectArticle>>};
+
+async function loadLocaleGroupTitles(
+  siteDir: string,
+  locale: string,
+  tree: GoodloopTree,
+): Promise<Record<string, string>> {
+  const groupTitles: Record<string, string> = {};
+  try {
+    const currentJson = JSON.parse(
+      await readFile(join(siteDir, 'i18n', locale, 'docusaurus-plugin-content-docs/current.json'), 'utf8'),
+    ) as Record<string, {message?: string}>;
+    for (const node of tree.children) {
+      if (node.kind !== 'section' || !node.children) continue;
+      for (const g of node.children) {
+        const msg = currentJson[`sidebar.guide.category.${g.title}`]?.message;
+        if (msg) groupTitles[g.id] = msg;
+      }
+    }
+  } catch {
+    // Optional locale docs labels
+  }
+  try {
+    const navbarJson = JSON.parse(
+      await readFile(join(siteDir, 'i18n', locale, 'docusaurus-theme-classic/navbar.json'), 'utf8'),
+    ) as Record<string, {message?: string}>;
+    for (const node of tree.children) {
+      if (node.kind !== 'section') continue;
+      const msg = navbarJson[`item.label.${node.title}`]?.message;
+      if (msg) groupTitles[node.id] = msg;
+    }
+  } catch {
+    // Optional locale navbar labels
+  }
+  return groupTitles;
+}
+
+async function resolveGitAddedDate(siteDir: string, relPaths: readonly string[]): Promise<string | undefined> {
+  for (const relPath of relPaths) {
+    for (const args of [
+      ['log', '--diff-filter=A', '--follow', '--format=%aI', '--', relPath],
+      ['log', '-1', '--format=%aI', '--', relPath],
+    ]) {
+      try {
+        const {stdout} = await execFileAsync('git', args, {cwd: siteDir, timeout: 2500});
+        const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+        const candidate = lines.at(-1);
+        const normalized = normalizeLogDate(candidate);
+        if (normalized) return normalized;
+      } catch {
+        // Not a git repo or path not tracked; fall through cleanly.
+      }
+    }
+  }
+  return undefined;
+}
+
+function collectTreeAddedAt(tree: GoodloopTree): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const node of tree.children) {
+    if (node.kind !== 'section') continue;
+    const pages = node.children ? node.children.flatMap(g => g.pages) : (node.pages ?? []);
+    for (const page of pages) {
+      if (page.addedAt) map.set(page.doc, page.addedAt);
+    }
+  }
+  return map;
+}
 
 export default function knowledgePlugin(context: LoadContext): Plugin {
   let files: Record<string, string> = {};
@@ -122,7 +202,49 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
           return {...doc, key, ...article, markdown, href: `articles/${key.slice(baseUrl.length)}.md`};
         }));
 
-      const published = articles.filter(doc => !doc.unlisted);
+      const publishedRaw = articles.filter(doc => !doc.unlisted);
+      const treeAddedAt = collectTreeAddedAt(goodloopTreeData);
+      const currentLocale = context.i18n?.currentLocale ?? 'zh-Hans';
+      const currentGroupTitles = isDefault
+        ? {}
+        : await loadLocaleGroupTitles(siteDir, currentLocale, goodloopTreeData);
+      const logInputs = await Promise.all(
+        publishedRaw.map(async doc => {
+          const fm = (doc.frontMatter ?? {}) as Record<string, unknown>;
+          const explicitDate = normalizeLogDate(fm.date);
+          const hasTreeDate = treeAddedAt.has(doc.id);
+          const relSource = doc.source.slice('@site/'.length);
+          const fallbackDate =
+            explicitDate || hasTreeDate || doc.id === 'log'
+              ? undefined
+              : await resolveGitAddedDate(siteDir, [
+                  `docs/${doc.id}.md`,
+                  `docs/${doc.id}.mdx`,
+                  ...(relSource.startsWith('docs/') ? [relSource] : []),
+                ]);
+          return {
+            id: doc.id,
+            title: doc.title,
+            href: doc.permalink,
+            date: explicitDate,
+            fallbackDate,
+            summary: extractArticleSummary(doc.markdown, fm.description),
+            draft: doc.draft,
+            unlisted: doc.unlisted,
+          };
+        }),
+      );
+      const contentLog = buildContentLog(goodloopTreeData, logInputs, {
+        streams: registeredStreams,
+        groupTitles: currentGroupTitles,
+      });
+
+      const resolvedArticles = articles.map(doc =>
+        doc.markdown.includes('<!-- diybot-content-log -->')
+          ? {...doc, markdown: expandContentLog(doc.markdown, contentLog)}
+          : doc,
+      );
+      const published = resolvedArticles.filter(doc => !doc.unlisted);
       const caseMarkdown = `# ${data.title}\n\n${knowledgeMarkdown(data, 'log')}\n\n## ${t('交接 Prompt')}\n\n${handoff.trimEnd()}\n`;
       const searchableFiles: Record<string, string> = {
         ...Object.fromEntries(Object.entries(tasks).map(([name, body]) => [`${baseUrl}tasks/${name}.md`, body])),
@@ -143,35 +265,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
         const localesMeta: Record<string, RiverLocaleMeta> = {};
         const nonDefaultLocales = (context.i18n?.locales ?? []).filter(l => l !== context.i18n?.defaultLocale);
         for (const loc of nonDefaultLocales) {
-          const groupTitles: Record<string, string> = {};
-          try {
-            const currentJson = JSON.parse(
-              await readFile(join(siteDir, 'i18n', loc, 'docusaurus-plugin-content-docs/current.json'), 'utf8'),
-            ) as Record<string, {message?: string}>;
-            for (const node of goodloopTreeData.children) {
-              if (node.kind !== 'section') continue;
-              if (node.children) {
-                for (const g of node.children) {
-                  const msg = currentJson[`sidebar.guide.category.${g.title}`]?.message;
-                  if (msg) groupTitles[g.id] = msg;
-                }
-              }
-            }
-          } catch {
-            // Optional locale docs labels
-          }
-          try {
-            const navbarJson = JSON.parse(
-              await readFile(join(siteDir, 'i18n', loc, 'docusaurus-theme-classic/navbar.json'), 'utf8'),
-            ) as Record<string, {message?: string}>;
-            for (const node of goodloopTreeData.children) {
-              if (node.kind !== 'section') continue;
-              const msg = navbarJson[`item.label.${node.title}`]?.message;
-              if (msg) groupTitles[node.id] = msg;
-            }
-          } catch {
-            // Optional locale navbar labels
-          }
+          const groupTitles = await loadLocaleGroupTitles(siteDir, loc, goodloopTreeData);
           localesMeta[loc] = {
             docBaseUrl: `${riverOrigin}/${loc}/start`,
             ...(Object.keys(groupTitles).length ? {groupTitles} : {}),
@@ -203,7 +297,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
         ]);
       }
 
-      const copy = Object.fromEntries(articles.map(({key, markdown}) => [key, markdown]));
+      const copy = Object.fromEntries(resolvedArticles.map(({key, markdown}) => [key, markdown]));
       const community: SearchRecord = {
         href: `${baseUrl}about`, title: t('关于 Goodloop'), section: t('加入 DIYBOT 微信群'),
         text: t('扫码加微信，备注「DIYBOT」，我会邀请你加入社群。'),
@@ -213,7 +307,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       const catalog = dev ? {records: index, rankings: {}} : buildSearchCatalog(index);
       const knowledge: KnowledgePluginData = {
         ...data,
-        documentPermalinks: Object.fromEntries(articles.map(({id, permalink}) => [id, permalink])),
+        documentPermalinks: Object.fromEntries(resolvedArticles.map(({id, permalink}) => [id, permalink])),
         baseUrl, checklistVersion, checklistCount: canonical.length,
         outline: Object.fromEntries(published.map(doc => [doc.id, Object.fromEntries([
           ['', doc.title],
@@ -223,6 +317,7 @@ export default function knowledgePlugin(context: LoadContext): Plugin {
       };
       await Promise.all([
         actions.createData('articles.json', copy),
+        actions.createData('content-log.json', contentLog),
         actions.createData('tasks.json', tasks),
         actions.createData('search-index.json', JSON.stringify(catalog)),
         ...(!dev && context.i18n ? [writeExport(generatedFilesDir, `verify/${context.i18n.currentLocale}.json`,

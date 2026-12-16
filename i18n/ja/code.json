@@ -667,5 +667,14 @@
   },
   "docMeta.status.archived": {
     "message": "アーカイブ"
+  },
+  "contentLog.aria": {
+    "message": "記事の更新履歴"
+  },
+  "contentLog.empty": {
+    "message": "まだ記事の更新履歴はありません。"
+  },
+  "contentLog.undated": {
+    "message": "それ以前"
   }
 }

@@ -132,7 +132,7 @@ export default function Preferences({theme, changeTheme, onClose}: {
     }
     if (category === 'updates') {
       const watch = getRecord('watch');
-      return watch ? [`${outline['review-bot']['']} · ${watch.baseline}`] : [];
+      return watch ? [`${outline['review-bot']?.[''] ?? outline['log']?.[''] ?? '复核 Bot'} · ${watch.baseline}`] : [];
     }
     if (category === 'search') {
       return languages.flatMap(lang => {

@@ -12,12 +12,12 @@ const shortTitles: Record<string, string> = {
   'desktop-readback-047': translate({message: 'macOS 读回'}),
 };
 
-export default function KnowledgeLinks({entry}: {entry: KnowledgeEntry}) {
+export default function KnowledgeLinks({entry, collapsed = false}: {entry: KnowledgeEntry; collapsed?: boolean}) {
   const data = useKnowledge();
   const view = data.entries[entry];
-  return (
+  const body = (
     <section data-knowledge-object={view.objectId} data-knowledge-relation={view.relationId}>
-      <h2>{view.title}</h2>
+      {!collapsed && <h2>{view.title}</h2>}
       <div className={s.scope}>
         <span>{data.labels.scope} · DS Bot {data.version} · {data.engineLabel}</span>
         <WatchControl />
@@ -52,5 +52,12 @@ export default function KnowledgeLinks({entry}: {entry: KnowledgeEntry}) {
         </ul>
       </details>
     </section>
+  );
+  if (!collapsed) return body;
+  return (
+    <details className={s.collapsedKnowledge}>
+      <summary>{view.title}</summary>
+      {body}
+    </details>
   );
 }

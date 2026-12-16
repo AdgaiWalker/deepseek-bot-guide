@@ -2,9 +2,9 @@
 
 Choose a tool or template and test it on a small task.
 
-- [Blank assignment template](./first-task.mdx#transfer) — Describe the decision, limits and expected output.
-- [Review checklist](./first-task.mdx#tools) — Check key facts, evidence gaps and next steps.
-- [Check the connection](./install.mdx#verify) — Send a short message to confirm DS Bot can reply.
+- Blank assignment template — Describe the decision, limits and expected output.
+- Review checklist — Check key facts, evidence gaps and next steps.
+- Check the connection — Send a short message to confirm DS Bot can reply.
 
 ## Compare agent presets {#verify-agent-preset}
 

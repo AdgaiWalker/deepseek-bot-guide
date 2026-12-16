@@ -23,9 +23,9 @@ test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单�
   const expanded: GoodloopTree = structuredClone(goodloopTree);
   const handbook = expanded.children.find(n => n.id === 'prompt-handbook');
   assert(handbook?.kind === 'section' && handbook.children);
-  const beginner = handbook.children.find(g => g.id === 'beginner');
-  assert(beginner);
-  beginner.pages.push({doc: 'ferry-theory', source: 'iwalk:ferry-theory'});
+  const guide = handbook.children.find(g => g.id === 'guide');
+  assert(guide);
+  guide.pages.push({doc: 'ferry-theory', source: 'iwalk:ferry-theory'});
 
   const info = expanded.children.find(n => n.id === 'information');
   assert(info?.kind === 'section' && info.pages);
@@ -51,9 +51,9 @@ test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单�
       doc: 'ferry-theory',
       title: '渡论构建',
       url: 'https://goodloop.si/start/ferry-theory',
-      groupId: 'beginner',
-      groupTitle: '入门',
-      groupPath: ['Prompt 手册', '入门'],
+      groupId: 'guide',
+      groupTitle: '手册说明',
+      groupPath: ['Prompt 手册', '手册说明'],
       source: 'iwalk:ferry-theory',
       streamId: 'iwalk',
       slug: 'ferry-theory',
@@ -82,7 +82,7 @@ test('stream-river/v1 契约：解析支流坐标、构建确定性大河清单�
   assert.equal(origin.sourceUrl, 'https://www.iwalk.pro/posts/ferry-theory');
   assert.equal(origin.attributionUrl, 'https://www.iwalk.pro/posts/ferry-theory');
   // 原生页面与未登记支流返回 null，保证零 DOM 干扰
-  assert.equal(findStreamOriginForDoc(expanded, 'first-task'), null);
+  assert.equal(findStreamOriginForDoc(expanded, 'handbook'), null);
   assert.equal(findStreamOriginForDoc(expanded, 'tributary-note'), null);
 });
 

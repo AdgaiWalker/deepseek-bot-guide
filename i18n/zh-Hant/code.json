@@ -667,5 +667,14 @@
   },
   "docMeta.status.archived": {
     "message": "已歸檔"
+  },
+  "contentLog.aria": {
+    "message": "文章更新日誌"
+  },
+  "contentLog.empty": {
+    "message": "暫無文章更新記錄。"
+  },
+  "contentLog.undated": {
+    "message": "更早"
   }
 }

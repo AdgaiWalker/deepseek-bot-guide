@@ -1,3 +1,4 @@
+import {groupContentLogByDate, type ContentLogEntry} from '../domain/content-log.ts';
 import {mapMarkdownProse} from './markdown-text.ts';
 
 type Link = {id: string; title: string; href: string};
@@ -42,6 +43,27 @@ export function knowledgeMarkdown(data: PublicKnowledge, entry: KnowledgeEntry, 
     `### ${data.labels.evidence}`, '',
     ...data.evidence.map(i => `- ${mdLink(i.title, i.href)} · ${i.kind} · ${i.coverage}`),
   ].join('\n');
+}
+
+export const expandContentLog = (markdown: string, entries: readonly ContentLogEntry[], origin?: string) =>
+  mapMarkdownProse(markdown, prose => prose.replace(/<!-- diybot-content-log -->/g,
+    () => contentLogMarkdown(entries, origin)));
+
+export function contentLogMarkdown(entries: readonly ContentLogEntry[], origin?: string) {
+  const groups = groupContentLogByDate(entries);
+  const mdLink = (title: string, href: string) => `[${title}](${origin ? new URL(href, origin).href : href})`;
+  const sections: string[] = [];
+  for (const group of groups) {
+    const lines: string[] = [];
+    if (group.date) lines.push(`## ${group.date}`, '');
+    for (const entry of group.entries) {
+      const meta = [entry.groupTitle, entry.streamName].filter(Boolean).join(' · ');
+      const head = `- ${mdLink(entry.title, entry.href)}${meta ? ` · ${meta}` : ''}`;
+      lines.push(entry.summary ? `${head} — ${entry.summary}` : head);
+    }
+    sections.push(lines.join('\n'));
+  }
+  return sections.join('\n\n');
 }
 
 export const documentKey = (path: string) => path.replace(/\/$/, '');

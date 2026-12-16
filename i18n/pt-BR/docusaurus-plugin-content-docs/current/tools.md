@@ -2,9 +2,9 @@
 
 Escolha uma ferramenta ou modelo e teste com uma tarefa pequena.
 
-- [Modelo de tarefa](./first-task.mdx#transfer) — Descreva a decisão, os limites e a entrega esperada.
-- [Lista de verificação](./first-task.mdx#tools) — Confira fatos decisivos, lacunas nas evidências e próximos passos.
-- [Confira a conexão](./install.mdx#verify) — Envie uma mensagem curta para confirmar que o DS Bot responde.
+- Modelo de tarefa — Descreva a decisão, os limites e a entrega esperada.
+- Lista de verificação — Confira fatos decisivos, lacunas nas evidências e próximos passos.
+- Confira a conexão — Envie uma mensagem curta para confirmar que o DS Bot responde.
 
 ## Comparar perfis de agente {#verify-agent-preset}
 

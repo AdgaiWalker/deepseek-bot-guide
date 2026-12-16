@@ -65,7 +65,7 @@ export async function projectArticle(
     ...record,
     text: searchText(expand(articleMarkdown(lines.slice(starts[i], starts[i + 1]).join('\n'), title, tasks)).split('\n').slice(1).join('\n')),
   }));
-  return {markdown: expand(articleMarkdown(content, title, tasks)), search};
+  return {markdown: expand(articleMarkdown(content, title, tasks)), search, frontMatter};
 }
 
 // Precompute the sorted inverted index plus top exact rankings.

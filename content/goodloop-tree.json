@@ -63,6 +63,24 @@
               "doc": "review-bot"
             }
           ]
+        },
+        {
+          "id": "give-first",
+          "title": "先用上",
+          "kind": "group",
+          "pages": []
+        },
+        {
+          "id": "toolkits",
+          "title": "工具与工作流",
+          "kind": "group",
+          "pages": []
+        },
+        {
+          "id": "co-create",
+          "title": "一起解",
+          "kind": "group",
+          "pages": []
         }
       ]
     },

@@ -622,5 +622,50 @@
   },
   "doc.license.grant": {
     "message": "추가 상업적 이용 허가: 지식의 개방적 공유를 지향하며, 저작자 표시와 원문 출처 링크를 유지하는 조건으로 모든 분께 상업적 이용을 무료로 허가합니다. 단, 사기·사칭 또는 악의적 침해에 사용될 경우 본 상업적 허가를 철회할 권리를 유보합니다."
+  },
+  "copyPage.hint": {
+    "message": "이 페이지를 Markdown으로 복사해 어떤 AI 도구에나 프롬프트나 문맥으로 붙여넣을 수 있습니다"
+  },
+  "promptBlock.defaultTitle": {
+    "message": "복사해서 쓰는 프롬프트"
+  },
+  "promptBlock.copy": {
+    "message": "프롬프트 복사"
+  },
+  "promptBlock.copiedHint": {
+    "message": "복사했습니다. 아무 AI 도구에나 붙여넣으세요."
+  },
+  "docMeta.stage.give": {
+    "message": "바로 쓰기"
+  },
+  "docMeta.stage.grow": {
+    "message": "이어 연습"
+  },
+  "docMeta.stage.co-create": {
+    "message": "함께 풀기"
+  },
+  "docMeta.kind.prompt": {
+    "message": "복사 프롬프트"
+  },
+  "docMeta.kind.tool": {
+    "message": "실전 도구"
+  },
+  "docMeta.kind.material": {
+    "message": "실전 자료"
+  },
+  "docMeta.kind.problem": {
+    "message": "공동 과제"
+  },
+  "docMeta.status.verified": {
+    "message": "검증됨"
+  },
+  "docMeta.status.draft": {
+    "message": "초안"
+  },
+  "docMeta.status.testing": {
+    "message": "검증 중"
+  },
+  "docMeta.status.archived": {
+    "message": "보관됨"
   }
 }

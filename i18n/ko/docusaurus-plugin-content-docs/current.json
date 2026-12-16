@@ -10,5 +10,14 @@
   },
   "sidebar.guide.category.高手": {
     "message": "고급"
+  },
+  "sidebar.guide.category.先用上": {
+    "message": "바로 쓰기"
+  },
+  "sidebar.guide.category.工具与工作流": {
+    "message": "도구와 워크플로"
+  },
+  "sidebar.guide.category.一起解": {
+    "message": "함께 풀기"
   }
 }

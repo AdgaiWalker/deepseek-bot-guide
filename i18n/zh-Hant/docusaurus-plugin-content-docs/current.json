@@ -10,5 +10,14 @@
   },
   "sidebar.guide.category.高手": {
     "message": "高手"
+  },
+  "sidebar.guide.category.先用上": {
+    "message": "先用上"
+  },
+  "sidebar.guide.category.工具与工作流": {
+    "message": "工具與工作流"
+  },
+  "sidebar.guide.category.一起解": {
+    "message": "一起解"
   }
 }

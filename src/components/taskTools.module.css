@@ -6,6 +6,20 @@
 .streamOrigin {margin: 0.45rem 0 0; font-size: 0.85rem; color: var(--gl-muted);}
 .streamOrigin a {color: var(--gl-muted); text-decoration: underline; text-underline-offset: 0.25em; text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);}
 .streamOrigin a:hover {color: var(--ifm-link-color); text-decoration-color: currentColor;}
+.docMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.84rem;
+  color: var(--gl-muted);
+}
+.docMetaItem + .docMetaItem::before {
+  content: '·';
+  margin-inline-end: 0.6rem;
+  opacity: 0.55;
+}
 .fallbackNotice {margin: 0.5rem 0 0; padding: 0.45rem 0.7rem; border-radius: 0.45rem; background: var(--gl-surface); font-size: 0.84rem; color: var(--gl-muted);}
 @container doc-header (min-width: 520px) {
   .pageHeaderRow {flex-direction: row; align-items: center; justify-content: space-between; gap: 1rem;}
@@ -127,6 +141,94 @@
 :global(.theme-doc-markdown) .resources li {margin: 0;}
 .sources {gap: 0 1.1rem; margin-top: 0.35rem; font-size: 0.86rem;}
 .sources a {text-decoration: underline; text-underline-offset: 0.28em; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);}
+
+.promptBlock {
+  margin-block: 1.25rem 1.65rem;
+  border: var(--gl-line);
+  border-radius: 0.72rem;
+  background: var(--gl-surface);
+  overflow: hidden;
+}
+.promptHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.75rem 0.55rem 1rem;
+  border-bottom: var(--gl-line);
+}
+.promptTitle {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--gl-muted);
+}
+.promptActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-inline-start: auto;
+}
+.promptStatus {
+  font-size: 0.82rem;
+  color: var(--gl-positive);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+.promptStatus[data-visible='true'] {
+  opacity: 1;
+}
+.promptCopy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-block-size: 2.75rem;
+  padding: 0.4rem 0.85rem;
+  border: 0;
+  border-radius: 0.52rem;
+  background: var(--ifm-background-color);
+  color: var(--ifm-color-content);
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+}
+.promptCopy:is(:hover, [data-status='copied']) {
+  color: var(--ifm-color-primary);
+  background: var(--gl-accent-soft);
+}
+.promptCopy:active {
+  transform: scale(0.976);
+}
+.promptCopy[aria-busy='true'] {
+  cursor: progress;
+}
+.promptPre {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow-x: auto;
+  font-family: var(--ifm-font-family-base);
+  font-size: 0.96rem;
+  line-height: 1.78;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ifm-color-content);
+}
+.promptPre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+.promptBlock :is(.failure, details) {
+  padding-inline: 1rem;
+  padding-block-end: 0.75rem;
+}
 
 @media (max-width: 460px) {
   .progress progress {display: none;}

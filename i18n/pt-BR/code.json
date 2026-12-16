@@ -622,5 +622,50 @@
   },
   "doc.license.grant": {
     "message": "Autorização comercial adicional: defendo o conhecimento aberto e concedo a todos uso comercial gratuito desta obra, desde que mantidos a atribuição e o link para a fonte original. Reservo-me o direito de revogar esta autorização comercial em casos de fraude, falsidade ideológica ou violação maliciosa."
+  },
+  "copyPage.hint": {
+    "message": "Copie esta página em Markdown para colar em qualquer ferramenta de IA como prompt ou contexto"
+  },
+  "promptBlock.defaultTitle": {
+    "message": "Prompt pronto para copiar"
+  },
+  "promptBlock.copy": {
+    "message": "Copiar prompt"
+  },
+  "promptBlock.copiedHint": {
+    "message": "Copiado. Cole em qualquer ferramenta de IA."
+  },
+  "docMeta.stage.give": {
+    "message": "Comece aqui"
+  },
+  "docMeta.stage.grow": {
+    "message": "Pratique"
+  },
+  "docMeta.stage.co-create": {
+    "message": "Cocriar"
+  },
+  "docMeta.kind.prompt": {
+    "message": "Prompt copiável"
+  },
+  "docMeta.kind.tool": {
+    "message": "Ferramenta"
+  },
+  "docMeta.kind.material": {
+    "message": "Material"
+  },
+  "docMeta.kind.problem": {
+    "message": "Tema aberto"
+  },
+  "docMeta.status.verified": {
+    "message": "Verificado"
+  },
+  "docMeta.status.draft": {
+    "message": "Rascunho"
+  },
+  "docMeta.status.testing": {
+    "message": "Em teste"
+  },
+  "docMeta.status.archived": {
+    "message": "Arquivado"
   }
 }

@@ -217,8 +217,35 @@ export function compileStreamArticleToRiverMd(input: CompileStreamInput): Compil
     unresolvedLinks: 0,
   };
 
+const DOC_META_STAGES = new Set(['give', 'grow', 'co-create']);
+const DOC_META_KINDS = new Set(['prompt', 'tool', 'material', 'problem']);
+const DOC_META_STATUSES = new Set(['verified', 'draft', 'testing', 'archived']);
+
+function extractOptionalFrontmatterMeta(data: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof data.stage === 'string' && DOC_META_STAGES.has(data.stage.trim())) {
+    out.stage = data.stage.trim();
+  }
+  if (typeof data.kind === 'string' && DOC_META_KINDS.has(data.kind.trim())) {
+    out.kind = data.kind.trim();
+  }
+  if (typeof data.status === 'string' && DOC_META_STATUSES.has(data.status.trim())) {
+    out.status = data.status.trim();
+  }
+  if (typeof data.tested_on === 'string') {
+    const v = data.tested_on.trim();
+    if (v && v.length <= 80) out.tested_on = v;
+  }
+  if (typeof data.cost === 'string') {
+    const v = data.cost.trim();
+    if (v && v.length <= 80) out.cost = v;
+  }
+  return out;
+}
+
   // Stage 1: Strip frontmatter & parse to MDAST
   let title = input.title.trim();
+  let optionalMeta: Record<string, string> = {};
   let mdast: Root;
 
   if (format === 'html') {
@@ -233,6 +260,7 @@ export function compileStreamArticleToRiverMd(input: CompileStreamInput): Compil
     if (!title && typeof data.title === 'string' && data.title.trim()) {
       title = data.title.trim();
     }
+    optionalMeta = extractOptionalFrontmatterMeta(data);
     mdast = unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
   }
 
@@ -369,7 +397,7 @@ export function compileStreamArticleToRiverMd(input: CompileStreamInput): Compil
     .trim();
 
   const body = compiledBody ? `# ${title}\n\n${compiledBody}` : `# ${title}`;
-  const frontmatterYaml = yaml.dump({title}, {lineWidth: -1, noRefs: true}).trimEnd();
+  const frontmatterYaml = yaml.dump({title, ...optionalMeta}, {lineWidth: -1, noRefs: true}).trimEnd();
   const markdown = `---\n${frontmatterYaml}\n---\n\n${body}\n`;
 
   return {title, markdown, body, warnings, stats};

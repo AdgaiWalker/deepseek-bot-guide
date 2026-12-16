@@ -622,5 +622,50 @@
   },
   "doc.license.grant": {
     "message": "附加商業授權：我倡導知識的公開流動，本人在此向所有人免費開放本作品的商業使用授權，只需保留署名與原文出處；如被用於詐欺、冒充原作者或惡意侵權，本人保留終止該商業授權的權利。"
+  },
+  "copyPage.hint": {
+    "message": "複製整頁 Markdown，可直接貼給任意 AI 作為提示詞或上下文"
+  },
+  "promptBlock.defaultTitle": {
+    "message": "可直接複製的提示詞"
+  },
+  "promptBlock.copy": {
+    "message": "複製提示詞"
+  },
+  "promptBlock.copiedHint": {
+    "message": "已複製，貼給任意 AI 工具即可"
+  },
+  "docMeta.stage.give": {
+    "message": "先用上"
+  },
+  "docMeta.stage.grow": {
+    "message": "接著練"
+  },
+  "docMeta.stage.co-create": {
+    "message": "一起解"
+  },
+  "docMeta.kind.prompt": {
+    "message": "可複製提示詞"
+  },
+  "docMeta.kind.tool": {
+    "message": "實踐工具"
+  },
+  "docMeta.kind.material": {
+    "message": "實踐資料"
+  },
+  "docMeta.kind.problem": {
+    "message": "共創議題"
+  },
+  "docMeta.status.verified": {
+    "message": "已實測"
+  },
+  "docMeta.status.draft": {
+    "message": "草稿框架"
+  },
+  "docMeta.status.testing": {
+    "message": "實測中"
+  },
+  "docMeta.status.archived": {
+    "message": "已歸檔"
   }
 }

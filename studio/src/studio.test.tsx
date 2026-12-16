@@ -2,7 +2,9 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {RIVER_EMBED_PROTOCOL_VERSION} from '@stream-river/core';
 import {App} from './App.tsx';
+import {buildDocTemplate, defaultTemplateForGroup} from './doc-templates.ts';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
+import {TreeDocsView} from './views/TreeDocsView.tsx';
 import {
   canLeaveGroup,
   deleteEmptyGroupInTree,
@@ -292,5 +294,77 @@ describe('Goodloop Studio iframe handoff + handshake login', () => {
     stateSpy.mockRestore();
     policySpy.mockRestore();
     setStoredSessionToken(null);
+  });
+});
+
+describe('Goodloop Studio prompt-page templates & preview', () => {
+  it('按分组推荐默认模板并生成带可复制 prompt 围栏的纯 Markdown 骨架', () => {
+    expect(defaultTemplateForGroup('give-first')).toBe('prompt');
+    expect(defaultTemplateForGroup('toolkits')).toBe('tool');
+    expect(defaultTemplateForGroup('co-create')).toBe('problem');
+
+    const promptMd = buildDocTemplate('prompt', '测试: 提示词');
+    expect(promptMd).toContain('title: "测试: 提示词"');
+    expect(promptMd).toContain('stage: give');
+    expect(promptMd).toContain('kind: prompt');
+    expect(promptMd).toContain('```prompt title="复制到任意 AI 对话框"');
+
+    const blankMd = buildDocTemplate('blank', '空白页');
+    expect(blankMd).toBe('---\ntitle: 空白页\n---\n\n# 空白页\n\n');
+  });
+
+  it('新建页面时附带所选模板骨架并在预览区渲染 prompt 块与元信息条', async () => {
+    const promptDocRaw = buildDocTemplate('prompt', '示例提示词页');
+    const getDocSpy = vi.spyOn(studioApi, 'getDoc').mockResolvedValue({
+      docId: 'first-task',
+      ext: '.md',
+      raw: promptDocRaw,
+      sha: 'abc123',
+      source: null,
+      sourcePublic: true,
+      hasMdxComponents: false,
+      protectedAnchors: [],
+    });
+    const mutateSpy = vi.spyOn(studioApi, 'mutate').mockResolvedValue({
+      mode: 'commit',
+      commitSha: '1234567',
+      checksUrl: 'https://github.com/AdgaiWalker/deepseek-bot-guide/actions',
+    });
+
+    const {container} = render(
+      <TreeDocsView state={MOCK_STATE} onReload={vi.fn(async () => {})} onStatus={vi.fn()} />,
+    );
+
+    await waitFor(() => expect(getDocSpy).toHaveBeenCalledWith('first-task'));
+
+    // 切换到预览，验证 frontmatter 元信息条与 prompt 块渲染
+    fireEvent.click(screen.getByRole('button', {name: '预览'}));
+    await waitFor(() => {
+      expect(container.querySelector('.preview-meta')?.textContent).toContain('先用上');
+      expect(container.querySelector('.preview-prompt')?.textContent).toContain('复制到任意 AI 对话框');
+    });
+
+    // 打开新建页面，提交默认模板
+    fireEvent.click(screen.getByRole('button', {name: '新建页面'}));
+    fireEvent.change(screen.getByLabelText('页面标题'), {target: {value: '新提示词页'}});
+    fireEvent.change(screen.getByLabelText('页面 slug'), {target: {value: 'new-prompt-page'}});
+    fireEvent.click(screen.getByRole('button', {name: '创建'}));
+
+    await waitFor(() => {
+      expect(mutateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          confirm: true,
+          action: 'create_doc',
+          docId: 'new-prompt-page',
+          title: '新提示词页',
+          content: expect.stringContaining('stage: give'),
+        }),
+      );
+      const passedContent = (mutateSpy.mock.calls[0]?.[0] as {content?: string})?.content ?? '';
+      expect(passedContent).toContain('```prompt');
+    });
+
+    getDocSpy.mockRestore();
+    mutateSpy.mockRestore();
   });
 });

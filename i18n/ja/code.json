@@ -622,5 +622,50 @@
   },
   "doc.license.grant": {
     "message": "追加の商用利用許諾：知識のオープンな共有を推進するため、著者名と出典元リンクを明記することを条件に、どなたにも商用利用を無償で許諾します。ただし、詐欺・なりすまし・悪意ある権利侵害に該当する場合、本許諾を取り消す権利を留保します。"
+  },
+  "copyPage.hint": {
+    "message": "このページを Markdown としてコピーし、任意の AI ツールにプロンプトや文脈として貼り付けられます"
+  },
+  "promptBlock.defaultTitle": {
+    "message": "コピーして使えるプロンプト"
+  },
+  "promptBlock.copy": {
+    "message": "プロンプトをコピー"
+  },
+  "promptBlock.copiedHint": {
+    "message": "コピーしました。任意の AI ツールに貼り付けられます。"
+  },
+  "docMeta.stage.give": {
+    "message": "すぐ試す"
+  },
+  "docMeta.stage.grow": {
+    "message": "さらに学ぶ"
+  },
+  "docMeta.stage.co-create": {
+    "message": "一緒に解く"
+  },
+  "docMeta.kind.prompt": {
+    "message": "コピー用プロンプト"
+  },
+  "docMeta.kind.tool": {
+    "message": "実践ツール"
+  },
+  "docMeta.kind.material": {
+    "message": "実践資料"
+  },
+  "docMeta.kind.problem": {
+    "message": "共創テーマ"
+  },
+  "docMeta.status.verified": {
+    "message": "検証済み"
+  },
+  "docMeta.status.draft": {
+    "message": "下書き"
+  },
+  "docMeta.status.testing": {
+    "message": "検証中"
+  },
+  "docMeta.status.archived": {
+    "message": "アーカイブ"
   }
 }

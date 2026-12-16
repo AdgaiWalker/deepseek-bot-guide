@@ -121,6 +121,47 @@ test('compiler: 支持纯 HTML/RSS 外部博客导入并清洗恶意标签', () 
   assert(!out.body.includes('steal()'));
 });
 
+test('compiler: 透传白名单提示词页元信息并保留 prompt 代码围栏，无元信息时输出保持纯净', () => {
+  const rawWithMeta = [
+    '---',
+    'title: 跨领域拆解提示词',
+    'stage: give',
+    'kind: prompt',
+    'status: verified',
+    'tested_on: 任意 AI',
+    'cost: 0 元 · 10 分钟',
+    'secret: should-not-leak',
+    '---',
+    '',
+    '```prompt title="复制到任意 AI"',
+    '帮我找出这个领域的常量与变量。',
+    '```',
+  ].join('\n');
+
+  const out = compileStreamArticleToRiverMd({
+    title: '跨领域拆解提示词',
+    rawContent: rawWithMeta,
+    format: 'gfm',
+    streamOrigin: 'https://www.iwalk.pro',
+  });
+  assert(out.markdown.includes('stage: give'));
+  assert(out.markdown.includes('kind: prompt'));
+  assert(out.markdown.includes('status: verified'));
+  assert(out.markdown.includes('tested_on: 任意 AI'));
+  assert(out.markdown.includes('cost: 0 元 · 10 分钟'));
+  assert(!out.markdown.includes('should-not-leak'));
+  assert(out.markdown.includes('```prompt title="复制到任意 AI"'));
+  assert(out.markdown.includes('帮我找出这个领域的常量与变量。'));
+
+  const plainOut = compileStreamArticleToRiverMd({
+    title: '纯文章',
+    rawContent: '---\ntitle: 纯文章\nstage: invalid\n---\n\n正文。',
+    format: 'gfm',
+    streamOrigin: 'https://www.iwalk.pro',
+  });
+  assert(plainOut.markdown.startsWith('---\ntitle: 纯文章\n---\n\n'));
+});
+
 test('compiler 属性测试：任意多 H1 正文经编译后恒有且仅有一个顶层 H1', () => {
   fc.assert(
     fc.property(

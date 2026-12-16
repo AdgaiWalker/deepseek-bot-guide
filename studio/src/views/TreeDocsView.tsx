@@ -1,7 +1,7 @@
 import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import DOMPurify from 'dompurify';
-import {marked} from 'marked';
-import {checkProtectedAnchors, validateMdxSyntax} from '@stream-river/core';
+import {Marked} from 'marked';
+import {checkProtectedAnchors, stripSafeYamlFrontmatter, validateMdxSyntax} from '@stream-river/core';
 import {
   AlertTriangle,
   ArrowDown,
@@ -25,6 +25,12 @@ import {
 import {studioApi, type StudioDocDetail, type StudioRepoState} from '../api.ts';
 import {CodeEditor} from '../components/CodeEditor.tsx';
 import {
+  buildDocTemplate,
+  defaultTemplateForGroup,
+  DOC_TEMPLATES,
+  type DocTemplateId,
+} from '../doc-templates.ts';
+import {
   canLeaveGroup,
   deleteEmptyGroupInTree,
   findDocLocation,
@@ -38,6 +44,65 @@ export {listEditableGroups};
 
 type ViewMode = 'edit' | 'preview' | 'split';
 type CreatorMode = null | 'doc' | 'group';
+
+const PREVIEW_STAGE_LABELS: Record<string, string> = {
+  give: '先用上',
+  grow: '接着练',
+  'co-create': '一起解',
+};
+const PREVIEW_KIND_LABELS: Record<string, string> = {
+  prompt: '可复制提示词',
+  tool: '实践工具',
+  material: '实践资料',
+  problem: '共创议题',
+};
+const PREVIEW_STATUS_LABELS: Record<string, string> = {
+  verified: '已实测',
+  draft: '草稿框架',
+  testing: '实测中',
+  archived: '已归档',
+};
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+const previewMarked = new Marked({gfm: true});
+previewMarked.use({
+  renderer: {
+    code({text, lang}) {
+      const info = (lang ?? '').trim();
+      if (/^prompt(?:\s|$)/.test(info)) {
+        const meta = info.slice('prompt'.length).trim();
+        const titleMatch = meta.match(/title=(["'])(.*?)\1/);
+        const label = titleMatch?.[2]?.trim() || '可直接复制的提示词';
+        return `<section class="preview-prompt"><header class="preview-prompt-head"><span>${escapeHtml(label)}</span><span class="preview-prompt-badge">可复制提示词</span></header><pre class="preview-prompt-body"><code>${escapeHtml(text)}</code></pre></section>\n`;
+      }
+      return false;
+    },
+  },
+});
+
+function buildPreviewMetaHtml(data: Record<string, unknown>): string {
+  const items: string[] = [];
+  if (typeof data.stage === 'string' && PREVIEW_STAGE_LABELS[data.stage.trim()]) {
+    items.push(PREVIEW_STAGE_LABELS[data.stage.trim()]!);
+  }
+  if (typeof data.kind === 'string' && PREVIEW_KIND_LABELS[data.kind.trim()]) {
+    items.push(PREVIEW_KIND_LABELS[data.kind.trim()]!);
+  }
+  if (typeof data.status === 'string' && PREVIEW_STATUS_LABELS[data.status.trim()]) {
+    items.push(PREVIEW_STATUS_LABELS[data.status.trim()]!);
+  }
+  if (typeof data.cost === 'string' && data.cost.trim() && data.cost.trim().length <= 80) {
+    items.push(data.cost.trim());
+  }
+  if (typeof data.tested_on === 'string' && data.tested_on.trim() && data.tested_on.trim().length <= 80) {
+    items.push(data.tested_on.trim());
+  }
+  if (!items.length) return '';
+  return `<p class="preview-meta">${items.map(item => `<span>${escapeHtml(item)}</span>`).join(' · ')}</p>\n`;
+}
 
 export function TreeDocsView({
   state,
@@ -71,7 +136,13 @@ export function TreeDocsView({
   const [creatorMode, setCreatorMode] = useState<CreatorMode>(null);
   const [newDocTitle, setNewDocTitle] = useState('');
   const [newDocSlug, setNewDocSlug] = useState('');
-  const [newDocGroup, setNewDocGroup] = useState(() => groups[0]?.id ?? '');
+  const [newDocGroup, setNewDocGroup] = useState(
+    () => groups.find(g => g.id === 'give-first')?.id ?? groups[0]?.id ?? '',
+  );
+  const [newDocTemplate, setNewDocTemplate] = useState<DocTemplateId>(() =>
+    defaultTemplateForGroup(groups.find(g => g.id === 'give-first')?.id ?? groups[0]?.id ?? ''),
+  );
+  const [templateTouched, setTemplateTouched] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<string | null>(null);
@@ -139,9 +210,18 @@ export function TreeDocsView({
   }, [docDetail, draftText]);
 
   const previewHtml = useMemo(() => {
-    const stripped = draftText.replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
-    const rawHtml = marked.parse(stripped, {async: false, gfm: true}) as string;
-    return DOMPurify.sanitize(rawHtml);
+    let data: Record<string, unknown> = {};
+    let body = draftText;
+    try {
+      const parsed = stripSafeYamlFrontmatter(draftText);
+      data = parsed.data;
+      body = parsed.body;
+    } catch {
+      body = draftText.replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
+    }
+    const metaHtml = buildPreviewMetaHtml(data);
+    const rawHtml = previewMarked.parse(body, {async: false}) as string;
+    return DOMPurify.sanitize(`${metaHtml}${rawHtml}`);
   }, [draftText]);
 
   const streamOriginUrl = useMemo(() => {
@@ -184,6 +264,7 @@ export function TreeDocsView({
     setCreatorMode(null);
     setFormError(null);
     setInvalidField(null);
+    setTemplateTouched(false);
   };
 
   const handleSave = async () => {
@@ -322,12 +403,14 @@ export function TreeDocsView({
     setInvalidField(null);
     setSaving(true);
     try {
+      const targetGroup = newDocGroup || groups[0]?.id;
       await studioApi.mutate({
         confirm: true,
         action: 'create_doc',
         docId: slug,
         title,
-        groupId: newDocGroup || groups[0]?.id,
+        groupId: targetGroup,
+        content: buildDocTemplate(newDocTemplate, title),
       });
       setNewDocSlug('');
       setNewDocTitle('');
@@ -418,6 +501,12 @@ export function TreeDocsView({
               onClick={() => {
                 setFormError(null);
                 setInvalidField(null);
+                setTemplateTouched(false);
+                const preferredGroup = groups.find(g => g.id === 'give-first')?.id ?? groups[0]?.id ?? '';
+                if (!groups.some(g => g.id === newDocGroup)) {
+                  setNewDocGroup(preferredGroup);
+                  setNewDocTemplate(defaultTemplateForGroup(preferredGroup));
+                }
                 setCreatorMode(m => (m === 'doc' ? null : 'doc'));
               }}
             >
@@ -508,11 +597,32 @@ export function TreeDocsView({
                 className="select"
                 aria-label="所属分组"
                 value={newDocGroup}
-                onChange={e => setNewDocGroup(e.target.value)}
+                onChange={e => {
+                  const nextGroup = e.target.value;
+                  setNewDocGroup(nextGroup);
+                  if (!templateTouched) {
+                    setNewDocTemplate(defaultTemplateForGroup(nextGroup));
+                  }
+                }}
               >
                 {groups.map(g => (
                   <option key={g.id} value={g.id}>
                     {g.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="select"
+                aria-label="页面模板"
+                value={newDocTemplate}
+                onChange={e => {
+                  setTemplateTouched(true);
+                  setNewDocTemplate(e.target.value as DocTemplateId);
+                }}
+              >
+                {DOC_TEMPLATES.map(tpl => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.label}
                   </option>
                 ))}
               </select>

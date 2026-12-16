@@ -622,5 +622,50 @@
   },
   "doc.license.grant": {
     "message": "Additional commercial grant: I advocate for open knowledge and grant everyone free commercial use of this work, provided attribution and the original source link are kept. I reserve the right to revoke this commercial grant in cases of fraud, impersonation, or malicious infringement."
+  },
+  "copyPage.hint": {
+    "message": "Copy this page as Markdown to paste into any AI tool as a prompt or context"
+  },
+  "promptBlock.defaultTitle": {
+    "message": "Copyable prompt"
+  },
+  "promptBlock.copy": {
+    "message": "Copy prompt"
+  },
+  "promptBlock.copiedHint": {
+    "message": "Copied. Paste into any AI tool."
+  },
+  "docMeta.stage.give": {
+    "message": "Start here"
+  },
+  "docMeta.stage.grow": {
+    "message": "Practice"
+  },
+  "docMeta.stage.co-create": {
+    "message": "Co-create"
+  },
+  "docMeta.kind.prompt": {
+    "message": "Copyable prompt"
+  },
+  "docMeta.kind.tool": {
+    "message": "Tool"
+  },
+  "docMeta.kind.material": {
+    "message": "Material"
+  },
+  "docMeta.kind.problem": {
+    "message": "Open problem"
+  },
+  "docMeta.status.verified": {
+    "message": "Verified"
+  },
+  "docMeta.status.draft": {
+    "message": "Draft"
+  },
+  "docMeta.status.testing": {
+    "message": "Testing"
+  },
+  "docMeta.status.archived": {
+    "message": "Archived"
   }
 }

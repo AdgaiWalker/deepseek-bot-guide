@@ -10,5 +10,14 @@
   },
   "sidebar.guide.category.高手": {
     "message": "Avançado"
+  },
+  "sidebar.guide.category.先用上": {
+    "message": "Comece aqui"
+  },
+  "sidebar.guide.category.工具与工作流": {
+    "message": "Ferramentas e fluxos"
+  },
+  "sidebar.guide.category.一起解": {
+    "message": "Cocriar"
   }
 }

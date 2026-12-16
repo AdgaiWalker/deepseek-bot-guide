@@ -10,5 +10,14 @@
   },
   "sidebar.guide.category.高手": {
     "message": "応用"
+  },
+  "sidebar.guide.category.先用上": {
+    "message": "すぐ試す"
+  },
+  "sidebar.guide.category.工具与工作流": {
+    "message": "ツールとワークフロー"
+  },
+  "sidebar.guide.category.一起解": {
+    "message": "一緒に解く"
   }
 }

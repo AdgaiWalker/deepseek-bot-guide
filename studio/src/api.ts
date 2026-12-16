@@ -32,10 +32,15 @@ export function setStoredSessionToken(token: string | null): void {
   }
 }
 
+export type StudioAccessMode = 'owner_only' | 'collaborators';
+
 export interface StudioUser {
   login: string;
   avatarUrl: string;
   canPush: boolean;
+  isOwner?: boolean;
+  accessMode?: StudioAccessMode;
+  accessUpdatedAt?: string | null;
   repo: string;
   branch: string;
 }
@@ -130,6 +135,14 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const studioApi = {
   me: () => apiFetch<StudioUser>('/api/auth/me'),
+  setAccessPolicy: (mode: StudioAccessMode) =>
+    apiFetch<{mode: StudioAccessMode; updatedAt: string | null; updatedBy: string | null}>(
+      '/api/admin/access-policy',
+      {
+        method: 'POST',
+        body: JSON.stringify({mode}),
+      },
+    ),
   pollAuthHandshake: (handshake: string) =>
     apiFetch<{status: 'pending' | 'ready' | 'denied'; token?: string; message?: string}>(
       `/api/auth/poll?handshake=${encodeURIComponent(handshake)}`,

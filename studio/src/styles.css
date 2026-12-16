@@ -158,6 +158,38 @@ body {
   transition: background-color var(--ux-dur-base) var(--ux-ease-out), color var(--ux-dur-base) var(--ux-ease-out);
 }
 
+.access-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--ux-dur-snap) var(--ux-ease-out),
+    border-color var(--ux-dur-snap) var(--ux-ease-out),
+    color var(--ux-dur-snap) var(--ux-ease-out);
+}
+.access-switch:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.access-switch.is-open {
+  border-color: color-mix(in srgb, var(--green) 42%, transparent);
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+  color: var(--green);
+}
+.access-switch:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .studio-tab:hover {
   background: var(--surface-hover);
   color: var(--ink);

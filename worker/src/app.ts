@@ -44,9 +44,27 @@ export interface CreateStudioAppOptions {
   envOverride?: Partial<WorkerEnv>;
 }
 
+export type StudioAccessMode = 'owner_only' | 'collaborators';
+
+export interface StudioAccessPolicy {
+  mode: StudioAccessMode;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
 const DOC_ID_RE = /^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i;
 const HANDSHAKE_RE = /^[a-f0-9]{32,128}$/i;
 const HANDSHAKE_TTL_SEC = 120;
+const ACCESS_POLICY_KV_KEY = 'studio:access_policy';
+const DEFAULT_ACCESS_POLICY: StudioAccessPolicy = {
+  mode: 'owner_only',
+  updatedAt: null,
+  updatedBy: null,
+};
+
+function isRepoOwner(login: string, env: {GITHUB_REPO_OWNER: string}): boolean {
+  return login.trim().toLowerCase() === env.GITHUB_REPO_OWNER.trim().toLowerCase();
+}
 
 function resolveEnv(cEnv: WorkerEnv | undefined, override?: Partial<WorkerEnv>): Required<Pick<WorkerEnv, 'GITHUB_REPO_OWNER' | 'GITHUB_REPO_NAME' | 'GITHUB_BRANCH' | 'STUDIO_ORIGIN' | 'SESSION_SECRET'>> & WorkerEnv {
   const merged = {...(cEnv ?? {}), ...(override ?? {})};
@@ -68,9 +86,11 @@ function getBearerToken(authHeader: string | undefined): string | null {
   return m?.[1]?.trim() || null;
 }
 
-function renderPopupDeniedHtml(studioOrigin: string, login: string): string {
+function renderPopupDeniedHtml(studioOrigin: string, login: string, customMessage?: string): string {
   const safeOrigin = JSON.stringify(studioOrigin);
-  const message = `当前 GitHub 账号（@${login}）未获得 Goodloop 仓库编辑权限。如需协作，请联系管理员在 GitHub Collaborators 中添加。`;
+  const message =
+    customMessage ||
+    `当前 GitHub 账号（@${login}）未获得 Goodloop 仓库编辑权限。如需协作，请联系管理员在 GitHub Collaborators 中添加。`;
   const safeMsg = JSON.stringify(message);
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>无编辑权限 · Goodloop Studio</title>
@@ -277,6 +297,68 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     ? (input, init) => options.fetchImpl!(input, init)
     : (input, init) => fetch(input, init);
   const memoryHandshakes = new Map<string, {token: string; expiresAt: number}>();
+  let memoryAccessPolicy: StudioAccessPolicy = {...DEFAULT_ACCESS_POLICY};
+
+  const readAccessPolicy = async (env: WorkerEnv): Promise<StudioAccessPolicy> => {
+    if (env.AUTH_HANDSHAKES) {
+      try {
+        const raw = await env.AUTH_HANDSHAKES.get(ACCESS_POLICY_KV_KEY);
+        if (!raw) return {...DEFAULT_ACCESS_POLICY};
+        const parsed = JSON.parse(raw) as Partial<StudioAccessPolicy>;
+        if (parsed.mode === 'collaborators' || parsed.mode === 'owner_only') {
+          return {
+            mode: parsed.mode,
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+            updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : null,
+          };
+        }
+      } catch {
+        // fail-closed to owner_only on storage or parse error
+      }
+      return {...DEFAULT_ACCESS_POLICY};
+    }
+    return {...memoryAccessPolicy};
+  };
+
+  const writeAccessPolicy = async (
+    env: WorkerEnv,
+    mode: StudioAccessMode,
+    updatedBy: string,
+  ): Promise<StudioAccessPolicy> => {
+    const next: StudioAccessPolicy = {
+      mode,
+      updatedAt: new Date().toISOString(),
+      updatedBy,
+    };
+    if (env.AUTH_HANDSHAKES) {
+      await env.AUTH_HANDSHAKES.put(ACCESS_POLICY_KV_KEY, JSON.stringify(next));
+    } else {
+      memoryAccessPolicy = next;
+    }
+    return next;
+  };
+
+  const evaluateUserAccess = (
+    user: {login: string; canPush: boolean},
+    env: {GITHUB_REPO_OWNER: string},
+    policy: StudioAccessPolicy,
+  ): {allowed: true} | {allowed: false; code: 'no_push' | 'owner_only'; message: string} => {
+    if (user.canPush !== true) {
+      return {
+        allowed: false,
+        code: 'no_push',
+        message: `当前 GitHub 账号（@${user.login}）未获得 Goodloop 仓库编辑权限`,
+      };
+    }
+    if (policy.mode === 'owner_only' && !isRepoOwner(user.login, env)) {
+      return {
+        allowed: false,
+        code: 'owner_only',
+        message: `当前为仅站长模式，共创准入已关闭（@${user.login}）`,
+      };
+    }
+    return {allowed: true};
+  };
 
   const putHandshakeToken = async (env: WorkerEnv, handshake: string, token: string): Promise<void> => {
     const key = `hs:${handshake}`;
@@ -339,8 +421,10 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (!token) return {ok: false, status: 401, code: 'unauthorized', message: '未登录'};
     const session = await unsealSession(token, env.SESSION_SECRET);
     if (!session) return {ok: false, status: 401, code: 'unauthorized', message: '未登录'};
-    if (session.canPush !== true) {
-      return {ok: false, status: 403, code: 'forbidden', message: '仅限 Goodloop 仓库协作者访问'};
+    const policy = await readAccessPolicy(env);
+    const decision = evaluateUserAccess(session, env, policy);
+    if (!decision.allowed) {
+      return {ok: false, status: 403, code: 'forbidden', message: decision.message};
     }
     return {ok: true, session};
   };
@@ -353,12 +437,20 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (env.DEV_AUTH_ENABLED === 'true') {
       const gw = getGateway(env);
       const user = await gw.getUserAndPermissions('dev-local-token');
-      if (!user.canPush) {
-        if (handshake) await putHandshakeToken(env, handshake, `denied:${user.login}`);
-        if (c.req.query('mode') === 'json') {
-          return c.json({code: 'forbidden', message: `当前 GitHub 账号（@${user.login}）未获得 Goodloop 仓库编辑权限`}, 403);
+      const policy = await readAccessPolicy(env);
+      const decision = evaluateUserAccess(user, env, policy);
+      if (!decision.allowed) {
+        if (handshake) {
+          await putHandshakeToken(
+            env,
+            handshake,
+            `${decision.code === 'owner_only' ? 'denied_locked:' : 'denied:'}${user.login}`,
+          );
         }
-        return c.html(renderPopupDeniedHtml(env.STUDIO_ORIGIN, user.login), 403);
+        if (c.req.query('mode') === 'json') {
+          return c.json({code: 'forbidden', message: decision.message}, 403);
+        }
+        return c.html(renderPopupDeniedHtml(env.STUDIO_ORIGIN, user.login, decision.message), 403);
       }
       const token = await sealSession(
         {login: user.login, avatarUrl: user.avatarUrl, accessToken: 'dev-local-token', canPush: user.canPush},
@@ -429,11 +521,17 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     const user = await gw.getUserAndPermissions(tokenJson.access_token);
     c.header('Set-Cookie', 'gl_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
     c.header('Set-Cookie', 'gl_oauth_handshake=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0', {append: true});
-    if (!user.canPush) {
+    const policy = await readAccessPolicy(env);
+    const decision = evaluateUserAccess(user, env, policy);
+    if (!decision.allowed) {
       if (handshake) {
-        await putHandshakeToken(env, handshake, `denied:${user.login}`);
+        await putHandshakeToken(
+          env,
+          handshake,
+          `${decision.code === 'owner_only' ? 'denied_locked:' : 'denied:'}${user.login}`,
+        );
       }
-      return c.html(renderPopupDeniedHtml(env.STUDIO_ORIGIN, user.login), 403);
+      return c.html(renderPopupDeniedHtml(env.STUDIO_ORIGIN, user.login, decision.message), 403);
     }
     const sealed = await sealSession(
       {
@@ -462,6 +560,13 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (!value) {
       return c.json({status: 'pending'});
     }
+    if (value.startsWith('denied_locked:')) {
+      const login = value.slice('denied_locked:'.length);
+      return c.json({
+        status: 'denied',
+        message: `当前为仅站长模式，共创准入已关闭（@${login}）`,
+      });
+    }
     if (value.startsWith('denied:')) {
       const login = value.slice('denied:'.length);
       return c.json({
@@ -478,13 +583,33 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
     const {session} = auth;
     const env = resolveEnv(c.env, options?.envOverride);
+    const policy = await readAccessPolicy(env);
     return c.json({
       login: session.login,
       avatarUrl: session.avatarUrl,
       canPush: session.canPush,
+      isOwner: isRepoOwner(session.login, env),
+      accessMode: policy.mode,
+      accessUpdatedAt: policy.updatedAt,
       repo: `${env.GITHUB_REPO_OWNER}/${env.GITHUB_REPO_NAME}`,
       branch: env.GITHUB_BRANCH,
     });
+  });
+
+  // 3b. POST /api/admin/access-policy (owner-only co-creation gate switch)
+  app.post('/api/admin/access-policy', async c => {
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
+    const env = resolveEnv(c.env, options?.envOverride);
+    if (!isRepoOwner(auth.session.login, env)) {
+      return c.json({code: 'forbidden', message: '仅仓库所有者可切换共创准入开关'}, 403);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as {mode?: unknown};
+    if (body.mode !== 'owner_only' && body.mode !== 'collaborators') {
+      return c.json({code: 'invalid-mode', message: 'mode 必须为 owner_only 或 collaborators'}, 400);
+    }
+    const next = await writeAccessPolicy(env, body.mode, auth.session.login);
+    return c.json(next);
   });
 
   // 4. POST /api/auth/logout

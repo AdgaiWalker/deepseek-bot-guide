@@ -6,7 +6,7 @@ import {sealSession, unsealSession} from './session.ts';
 
 const TEST_SECRET = 'test-secret-for-aes-256-gcm-32-bytes-long!';
 
-function makeMockGateway(opts?: {canPush?: boolean}) {
+function makeMockGateway(opts?: {canPush?: boolean; login?: string}) {
   const calls: Array<{canPush: boolean; plan: AtomicMutationFiles}> = [];
   const state: RepoStateSnapshot = {
     headSha: 'abc1234',
@@ -47,7 +47,7 @@ function makeMockGateway(opts?: {canPush?: boolean}) {
 
   const gateway: RepoGateway = {
     async getUserAndPermissions() {
-      return {login: 'dora', avatarUrl: '', canPush: opts?.canPush ?? true};
+      return {login: opts?.login ?? 'AdgaiWalker', avatarUrl: '', canPush: opts?.canPush ?? true};
     },
     async getRepoState() {
       return structuredClone(state);
@@ -106,7 +106,7 @@ test('worker: confirm 门禁、MDX 语法预检、受保护锚点拦截与双轨
   });
 
   const maintainerToken = await sealSession(
-    {login: 'dora', avatarUrl: '', accessToken: 't1', canPush: true},
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 't1', canPush: true},
     TEST_SECRET,
   );
   const guestToken = await sealSession(
@@ -206,7 +206,7 @@ test('worker: /api/streams/scan 严格拦截 SSRF 内网地址', async () => {
     envOverride: {SESSION_SECRET: TEST_SECRET},
   });
   const token = await sealSession(
-    {login: 'dora', avatarUrl: '', accessToken: 't1', canPush: true},
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 't1', canPush: true},
     TEST_SECRET,
   );
   const res = await app.request('/api/streams/scan', {
@@ -297,7 +297,7 @@ test('worker: ingest 持久化 sourceSha256，后续 scan 准确识别上游更�
     envOverride: {SESSION_SECRET: TEST_SECRET},
   });
   const token = await sealSession(
-    {login: 'dora', avatarUrl: '', accessToken: 't1', canPush: true},
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 't1', canPush: true},
     TEST_SECRET,
   );
 
@@ -444,4 +444,66 @@ test('worker: 非仓库协作者 OAuth 回调直接 403 拒签发会话，并通
   // 一次消费后清空
   const poll2 = await app.request(`/api/auth/poll?handshake=${handshake}`);
   assert.equal(((await poll2.json()) as {status: string}).status, 'pending');
+});
+
+test('worker: 共创准入开关默认仅站长可用，开启后允许协作者，关闭后协作者会话即时失效', async () => {
+  const {gateway} = makeMockGateway({canPush: true, login: 'AdgaiWalker'});
+  const app = createStudioApp({
+    gateway,
+    envOverride: {SESSION_SECRET: TEST_SECRET, DEV_AUTH_ENABLED: 'true', GITHUB_REPO_OWNER: 'AdgaiWalker'},
+  });
+
+  const ownerToken = await sealSession(
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 'owner-tok', canPush: true},
+    TEST_SECRET,
+  );
+  const collabToken = await sealSession(
+    {login: 'alice', avatarUrl: '', accessToken: 'collab-tok', canPush: true},
+    TEST_SECRET,
+  );
+
+  // 1. 默认 owner_only：站长可用且 isOwner=true，协作者即使 canPush=true 也被 403 拦截
+  const rOwnerMe = await app.request('/api/auth/me', {headers: {Authorization: `Bearer ${ownerToken}`}});
+  assert.equal(rOwnerMe.status, 200);
+  const ownerMe = (await rOwnerMe.json()) as {isOwner: boolean; accessMode: string};
+  assert.equal(ownerMe.isOwner, true);
+  assert.equal(ownerMe.accessMode, 'owner_only');
+
+  const rCollabBlocked = await app.request('/api/auth/me', {headers: {Authorization: `Bearer ${collabToken}`}});
+  assert.equal(rCollabBlocked.status, 403);
+  assert(((await rCollabBlocked.json()) as {message: string}).message.includes('仅站长模式'));
+
+  // 2. 站长一键开启 collaborators 模式
+  const rOpen = await app.request('/api/admin/access-policy', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({mode: 'collaborators'}),
+  });
+  assert.equal(rOpen.status, 200);
+  assert.equal(((await rOpen.json()) as {mode: string}).mode, 'collaborators');
+
+  // 3. 协作者立刻可以访问，但无权操作开关
+  const rCollabOk = await app.request('/api/auth/me', {headers: {Authorization: `Bearer ${collabToken}`}});
+  assert.equal(rCollabOk.status, 200);
+  const collabMe = (await rCollabOk.json()) as {isOwner: boolean; accessMode: string};
+  assert.equal(collabMe.isOwner, false);
+  assert.equal(collabMe.accessMode, 'collaborators');
+
+  const rCollabToggle = await app.request('/api/admin/access-policy', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${collabToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({mode: 'owner_only'}),
+  });
+  assert.equal(rCollabToggle.status, 403);
+
+  // 4. 站长一键锁回 owner_only -> 协作者现有会话立刻失效（403）
+  const rLock = await app.request('/api/admin/access-policy', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({mode: 'owner_only'}),
+  });
+  assert.equal(rLock.status, 200);
+
+  const rCollabRevoked = await app.request('/api/repo/state', {headers: {Authorization: `Bearer ${collabToken}`}});
+  assert.equal(rCollabRevoked.status, 403);
 });

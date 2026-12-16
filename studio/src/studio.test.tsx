@@ -239,4 +239,58 @@ describe('Goodloop Studio iframe handoff + handshake login', () => {
     pollSpy.mockRestore();
     setStoredSessionToken(null);
   });
+
+  it('站长登录后显示共创准入开关并可一键切换，非站长协作者不显示该开关', async () => {
+    setStoredSessionToken('owner-jwe');
+    const meSpy = vi.spyOn(studioApi, 'me').mockResolvedValue({
+      login: 'AdgaiWalker',
+      avatarUrl: '',
+      canPush: true,
+      isOwner: true,
+      accessMode: 'owner_only',
+      accessUpdatedAt: null,
+      repo: 'AdgaiWalker/deepseek-bot-guide',
+      branch: 'main',
+    });
+    const stateSpy = vi.spyOn(studioApi, 'getState').mockResolvedValue(MOCK_STATE);
+    const policySpy = vi.spyOn(studioApi, 'setAccessPolicy').mockResolvedValue({
+      mode: 'collaborators',
+      updatedAt: '2026-12-16T06:00:00.000Z',
+      updatedBy: 'AdgaiWalker',
+    });
+
+    const view = render(<App />);
+    const toggle = await screen.findByRole('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.textContent).toContain('仅自己');
+
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(policySpy).toHaveBeenCalledWith('collaborators');
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect(toggle.textContent).toContain('共创开');
+    });
+
+    view.unmount();
+
+    // 非站长协作者登录时隐藏开关
+    meSpy.mockResolvedValue({
+      login: 'alice',
+      avatarUrl: '',
+      canPush: true,
+      isOwner: false,
+      accessMode: 'collaborators',
+      accessUpdatedAt: '2026-12-16T06:00:00.000Z',
+      repo: 'AdgaiWalker/deepseek-bot-guide',
+      branch: 'main',
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('alice')).toBeTruthy());
+    expect(screen.queryByRole('switch')).toBeNull();
+
+    meSpy.mockRestore();
+    stateSpy.mockRestore();
+    policySpy.mockRestore();
+    setStoredSessionToken(null);
+  });
 });

@@ -9,6 +9,7 @@ import {
   type StudioUser,
 } from './api.ts';
 import {useRiverEmbedBridge} from './embed/useRiverEmbedBridge.ts';
+import {AccessModeSwitch} from './components/AccessModeSwitch.tsx';
 import type {IngestCandidate} from './views/StreamsInboxView.tsx';
 
 const DeploysView = lazy(() => import('./views/DeploysView.tsx').then(m => ({default: m.DeploysView})));
@@ -99,7 +100,10 @@ export function App() {
       setStoredSessionToken(null);
       setUser(null);
       setState(null);
-      if (err instanceof Error && err.message.includes('协作者')) {
+      if (
+        err instanceof Error &&
+        (err.message.includes('协作者') || err.message.includes('仅站长') || err.message.includes('编辑权限'))
+      ) {
         setStatus({tone: 'err', text: err.message});
       }
     } finally {
@@ -294,6 +298,17 @@ export function App() {
             </div>
 
             <div className="row" style={{gap: 6}}>
+              {user.isOwner ? (
+                <AccessModeSwitch
+                  mode={user.accessMode ?? 'owner_only'}
+                  onChange={(nextMode, updatedAt) => {
+                    setUser(prev =>
+                      prev ? {...prev, accessMode: nextMode, accessUpdatedAt: updatedAt} : prev,
+                    );
+                  }}
+                  onStatus={setStatus}
+                />
+              ) : null}
               <span className="row muted" style={{fontSize: 13, gap: 6, marginRight: 4}}>
                 <span
                   className={`dot-status ${user.canPush ? 'ok' : 'warn'}`}

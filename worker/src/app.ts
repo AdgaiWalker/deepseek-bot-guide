@@ -9,34 +9,33 @@ import {
   PROTECTED_ANCHORS,
   safeFetchText,
   validateMdxSyntax,
-  type RiverConfluenceRef,
   type StreamContentFormat,
-  type StreamManifest,
-  type StreamsRegistry,
 } from '@stream-river/core';
 import {validateGoodloopTree, type GoodloopTree} from '../../src/domain/navigation.ts';
 import {validateStreamsRegistry} from '../../src/domain/river.ts';
+import {
+  getBearerToken,
+  isRepoOwner,
+  renderPopupCallbackHtml,
+  renderPopupDeniedHtml,
+  resolveEnv,
+  type AuthHandshakeStore,
+  type WorkerEnv,
+} from './auth-html.ts';
 import {GitHubRepoGateway, type RepoGateway} from './github.ts';
 import {sealSession, unsealSession, type StudioSessionPayload} from './session.ts';
+import {
+  appendPageToTreeGroup,
+  buildConfluenceRefs,
+  computeSha256Hex,
+  findPageSourceInTree,
+  locatePageInTree,
+  normalizeStreamManifest,
+  nowIsoInShanghai,
+  type MutableTreePage,
+} from './tree-helpers.ts';
 
-export interface AuthHandshakeStore {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, opts?: {expirationTtl?: number}): Promise<void>;
-  delete(key: string): Promise<void>;
-}
-
-export interface WorkerEnv {
-  GITHUB_REPO_OWNER?: string;
-  GITHUB_REPO_NAME?: string;
-  GITHUB_BRANCH?: string;
-  STUDIO_ORIGIN?: string;
-  GITHUB_CLIENT_ID?: string;
-  GITHUB_CLIENT_SECRET?: string;
-  SESSION_SECRET?: string;
-  /** 仅本地开发与沙盒 E2E 允许开启 */
-  DEV_AUTH_ENABLED?: string;
-  AUTH_HANDSHAKES?: AuthHandshakeStore;
-}
+export type {AuthHandshakeStore, WorkerEnv};
 
 export interface CreateStudioAppOptions {
   gateway?: RepoGateway;
@@ -62,285 +61,13 @@ const DEFAULT_ACCESS_POLICY: StudioAccessPolicy = {
   updatedBy: null,
 };
 
-function isRepoOwner(login: string, env: {GITHUB_REPO_OWNER: string}): boolean {
-  return login.trim().toLowerCase() === env.GITHUB_REPO_OWNER.trim().toLowerCase();
-}
-
-function resolveEnv(cEnv: WorkerEnv | undefined, override?: Partial<WorkerEnv>): Required<Pick<WorkerEnv, 'GITHUB_REPO_OWNER' | 'GITHUB_REPO_NAME' | 'GITHUB_BRANCH' | 'STUDIO_ORIGIN' | 'SESSION_SECRET'>> & WorkerEnv {
-  const merged = {...(cEnv ?? {}), ...(override ?? {})};
-  return {
-    ...merged,
-    GITHUB_REPO_OWNER: merged.GITHUB_REPO_OWNER || 'AdgaiWalker',
-    GITHUB_REPO_NAME: merged.GITHUB_REPO_NAME || 'deepseek-bot-guide',
-    GITHUB_BRANCH: merged.GITHUB_BRANCH || 'main',
-    STUDIO_ORIGIN: (merged.STUDIO_ORIGIN || 'https://studio.goodloop.si').replace(/\/+$/, ''),
-    SESSION_SECRET:
-      merged.SESSION_SECRET ||
-      (merged.DEV_AUTH_ENABLED === 'true' ? 'dev-only-insecure-secret-change-in-prod-32bytes' : ''),
-  };
-}
-
-function getBearerToken(authHeader: string | undefined): string | null {
-  if (!authHeader) return null;
-  const m = authHeader.match(/^Bearer\s+(.+)$/i);
-  return m?.[1]?.trim() || null;
-}
-
-function renderPopupDeniedHtml(studioOrigin: string, login: string, customMessage?: string): string {
-  const safeOrigin = JSON.stringify(studioOrigin);
-  const message =
-    customMessage ||
-    `当前 GitHub 账号（@${login}）未获得 Goodloop 仓库编辑权限。如需协作，请联系管理员在 GitHub Collaborators 中添加。`;
-  const safeMsg = JSON.stringify(message);
-  return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>无编辑权限 · Goodloop Studio</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#111;background:#fafafa;line-height:1.6}h1{font-size:18px;margin:0 0 8px}p{margin:0;color:#525252;font-size:14px}</style>
-</head>
-<body>
-  <h1>无编辑权限</h1>
-  <p>${message.replace(/</g, '&lt;')}</p>
-<script>
-(function () {
-  var studioOrigin = ${safeOrigin};
-  var msg = ${safeMsg};
-  try {
-    if (window.opener && !window.opener.closed) {
-      window.opener.postMessage({ type: 'studio:auth-denied', message: msg }, studioOrigin);
-    }
-  } catch (e) {}
-  try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      var bc = new BroadcastChannel('goodloop-studio-auth');
-      bc.postMessage({ type: 'studio:auth-denied', message: msg });
-      setTimeout(function () { try { bc.close(); } catch (e) {} }, 150);
-    }
-  } catch (e) {}
-})();
-</script></body></html>`;
-}
-
-function renderPopupCallbackHtml(studioOrigin: string, token: string, hasHandshake = false): string {
-  const safeOrigin = JSON.stringify(studioOrigin);
-  const safeToken = JSON.stringify(token);
-  const safeHandshake = hasHandshake ? 'true' : 'false';
-  return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>Goodloop Studio 登录完成</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#111;background:#fafafa}a.btn{display:inline-block;margin-top:12px;padding:8px 14px;border-radius:8px;background:#111;color:#fff;text-decoration:none}</style>
-</head>
-<body><p id="msg">登录完成，正在返回 Goodloop Studio…</p>
-<div id="fallback" style="display:none">
-  <p id="fallback-text">已获得登录会话，请直接进入独立 Studio：</p>
-  <a class="btn" id="openStudio" href="#">直接进入独立 Studio</a>
-</div>
-<script>
-(function () {
-  var studioOrigin = ${safeOrigin};
-  var token = ${safeToken};
-  var hasHandshake = ${safeHandshake};
-  var delivered = false;
-  try {
-    if (window.opener && !window.opener.closed) {
-      window.opener.postMessage({ type: 'studio:auth-complete', token: token }, studioOrigin);
-      delivered = true;
-    }
-  } catch (e) {}
-  var bc = null;
-  try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      bc = new BroadcastChannel('goodloop-studio-auth');
-      bc.onmessage = function (ev) {
-        if (ev && ev.data && ev.data.type === 'studio:auth-ack') {
-          delivered = true;
-          try { bc.close(); } catch (e) {}
-          window.close();
-        }
-      };
-      bc.postMessage({ type: 'studio:auth-complete', token: token });
-    }
-  } catch (e) {}
-  if (delivered) {
-    setTimeout(function () {
-      try { if (bc) bc.close(); } catch (e) {}
-      window.close();
-    }, 150);
-    return;
-  }
-  setTimeout(function () {
-    if (delivered) return;
-    try { if (bc) bc.close(); } catch (e) {}
-    if (hasHandshake) {
-      var msgEl = document.getElementById('msg');
-      if (msgEl) msgEl.textContent = '登录已完成，正在同步至控制面（可关闭此窗口）';
-      window.close();
-      return;
-    }
-    try { window.sessionStorage.setItem('goodloop_studio_session_jwe', token); } catch (e) {}
-    try { window.localStorage.setItem('goodloop_studio_session_jwe', token); } catch (e) {}
-    var link = document.getElementById('openStudio');
-    if (link) {
-      link.setAttribute('href', studioOrigin);
-      link.addEventListener('click', function (ev) {
-        ev.preventDefault();
-        window.location.replace(studioOrigin);
-      });
-    }
-    var fb = document.getElementById('fallback');
-    if (fb) fb.style.display = 'block';
-  }, 450);
-})();
-</script></body></html>`;
-}
-
-type MutableTreePage = {
-  doc: string;
-  source?: string;
-  sourcePublic?: boolean;
-  sourceSha256?: string;
-  addedAt?: string;
+const IMAGE_MIME_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
 };
-
-function locatePageInTree(
-  tree: GoodloopTree,
-  docId: string,
-): {groupId: string; list: MutableTreePage[]; index: number; page: MutableTreePage} | null {
-  for (const node of tree.children) {
-    if (node.kind !== 'section') continue;
-    if (node.pages) {
-      const idx = node.pages.findIndex(p => p.doc === docId);
-      if (idx >= 0) return {groupId: node.id, list: node.pages, index: idx, page: node.pages[idx]!};
-    } else if (node.children) {
-      for (const g of node.children) {
-        const idx = g.pages.findIndex(p => p.doc === docId);
-        if (idx >= 0) return {groupId: g.id, list: g.pages, index: idx, page: g.pages[idx]!};
-      }
-    }
-  }
-  return null;
-}
-
-function appendPageToTreeGroup(tree: GoodloopTree, targetGroupId: string, entry: MutableTreePage): boolean {
-  for (const node of tree.children) {
-    if (node.kind !== 'section') continue;
-    if (node.id === targetGroupId && node.pages) {
-      node.pages.push(entry);
-      return true;
-    }
-    if (node.children) {
-      const g = node.children.find(ch => ch.id === targetGroupId);
-      if (g) {
-        g.pages.push(entry);
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function findPageSourceInTree(tree: GoodloopTree, docId: string): {source?: string; sourcePublic?: boolean} | null {
-  const hit = locatePageInTree(tree, docId);
-  return hit ? {source: hit.page.source, sourcePublic: hit.page.sourcePublic} : null;
-}
-
-async function computeSha256Hex(text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return `sha256:${Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')}`;
-}
-
-function nowIsoInShanghai(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now);
-  const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00';
-  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}+08:00`;
-}
-
-async function normalizeStreamManifest(
-  parsed: Record<string, unknown>,
-  target: {id: string; name: string; manifestUrl: string},
-): Promise<StreamManifest> {
-  if (
-    typeof parsed.version === 'string' &&
-    parsed.version.startsWith('https://jsonfeed.org/version/') &&
-    Array.isArray(parsed.items)
-  ) {
-    const origin = new URL(target.manifestUrl).origin;
-    const feedItems = parsed.items as Array<Record<string, unknown>>;
-    const items = await Promise.all(
-      feedItems.map(async (raw, idx) => {
-        const url = typeof raw.url === 'string' && raw.url.startsWith('http') ? raw.url : origin;
-        const rawId = typeof raw.id === 'string' ? raw.id : url;
-        const slugCandidate = rawId.replace(/\/+$/, '').split('/').pop() || `item-${idx + 1}`;
-        const slug = slugCandidate.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || `item-${idx + 1}`;
-        const contentText = typeof raw.content_text === 'string' ? raw.content_text : '';
-        const contentHtml = typeof raw.content_html === 'string' ? raw.content_html : '';
-        const body = contentText || contentHtml || (typeof raw.summary === 'string' ? raw.summary : '');
-        const sha = await computeSha256Hex(body);
-        const date =
-          typeof raw.date_modified === 'string'
-            ? raw.date_modified
-            : typeof raw.date_published === 'string'
-              ? raw.date_published
-              : new Date().toISOString();
-        return {
-          slug,
-          title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : slug,
-          summary: typeof raw.summary === 'string' ? raw.summary : '',
-          url,
-          rawMdUrl: url,
-          contentUrl: url,
-          contentFormat: (contentText ? 'gfm' : 'html') as StreamContentFormat,
-          contentSha256: sha,
-          sha256: sha,
-          lang: typeof raw.language === 'string' ? raw.language : 'zh-CN',
-          date,
-          updated: date,
-          tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string') : [],
-          citable: true,
-        };
-      }),
-    );
-    return {
-      contract: 'stream-river/v1',
-      role: 'stream',
-      stream: {
-        id: target.id,
-        name: (typeof parsed.title === 'string' && parsed.title.trim()) || target.name,
-        origin,
-        manifestUrl: target.manifestUrl,
-        postUrlTemplate: `${origin}/posts/{slug}`,
-        defaultFormat: 'html',
-      },
-      items,
-    };
-  }
-  return parsed as unknown as StreamManifest;
-}
-
-function buildConfluenceRefs(tree: GoodloopTree, streams: StreamsRegistry): RiverConfluenceRef[] {
-  const byId = new Map(streams.streams.map(s => [s.id, s]));
-  const refs: RiverConfluenceRef[] = [];
-  for (const slot of extractTreePageSlots(tree)) {
-    if (!slot.source || !slot.source.includes(':')) continue;
-    const idx = slot.source.indexOf(':');
-    const streamId = slot.source.slice(0, idx);
-    const slug = slot.source.slice(idx + 1);
-    const stream = byId.get(streamId);
-    const sourceUrl =
-      stream && slot.sourcePublic !== false
-        ? stream.postUrlTemplate.replace('{slug}', slug)
-        : null;
-    refs.push({doc: slot.doc, streamId, slug, sourceUrl});
-  }
-  return refs;
-}
 
 export function createStudioApp(options?: CreateStudioAppOptions) {
   const app = new Hono<{Bindings: WorkerEnv; Variables: {session: StudioSessionPayload}}>();
@@ -352,6 +79,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     console.error('[goodloop-studio-api]', err);
     return c.json({code: 'internal-error', message: err instanceof Error ? err.message : String(err)}, 500);
   });
+
   const fetcher: typeof fetch = options?.fetchImpl
     ? (input, init) => options.fetchImpl!(input, init)
     : (input, init) => fetch(input, init);
@@ -384,11 +112,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     mode: StudioAccessMode,
     updatedBy: string,
   ): Promise<StudioAccessPolicy> => {
-    const next: StudioAccessPolicy = {
-      mode,
-      updatedAt: new Date().toISOString(),
-      updatedBy,
-    };
+    const next: StudioAccessPolicy = {mode, updatedAt: new Date().toISOString(), updatedBy};
     if (env.AUTH_HANDSHAKES) {
       await env.AUTH_HANDSHAKES.put(ACCESS_POLICY_KV_KEY, JSON.stringify(next));
     } else {
@@ -465,6 +189,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       repo: env.GITHUB_REPO_NAME,
       branch: env.GITHUB_BRANCH,
       fetchImpl: fetcher,
+      snapshotStore: env.AUTH_HANDSHAKES,
     });
   };
 
@@ -518,9 +243,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         env.SESSION_SECRET,
       );
       if (handshake) await putHandshakeToken(env, handshake, token);
-      if (c.req.query('mode') === 'json') {
-        return c.json({token, user});
-      }
+      if (c.req.query('mode') === 'json') return c.json({token, user});
       return c.html(renderPopupCallbackHtml(env.STUDIO_ORIGIN, token, Boolean(handshake)));
     }
     if (!env.GITHUB_CLIENT_ID) {
@@ -595,21 +318,14 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       return c.html(renderPopupDeniedHtml(env.STUDIO_ORIGIN, user.login, decision.message), 403);
     }
     const sealed = await sealSession(
-      {
-        login: user.login,
-        avatarUrl: user.avatarUrl,
-        accessToken: tokenJson.access_token,
-        canPush: user.canPush,
-      },
+      {login: user.login, avatarUrl: user.avatarUrl, accessToken: tokenJson.access_token, canPush: user.canPush},
       env.SESSION_SECRET,
     );
-    if (handshake) {
-      await putHandshakeToken(env, handshake, sealed);
-    }
+    if (handshake) await putHandshakeToken(env, handshake, sealed);
     return c.html(renderPopupCallbackHtml(env.STUDIO_ORIGIN, sealed, Boolean(handshake)));
   });
 
-  // 2b. GET /api/auth/poll (one-time token handoff for storage-partitioned cross-site iframes)
+  // 2b. GET /api/auth/poll
   app.get('/api/auth/poll', async c => {
     const env = resolveEnv(c.env, options?.envOverride);
     const handshake = c.req.query('handshake')?.trim() ?? '';
@@ -618,22 +334,12 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       return c.json({code: 'invalid-handshake', message: '非法登录握手凭据'}, 400);
     }
     const value = await takeHandshakeToken(env, handshake);
-    if (!value) {
-      return c.json({status: 'pending'});
-    }
+    if (!value) return c.json({status: 'pending'});
     if (value.startsWith('denied_locked:')) {
-      const login = value.slice('denied_locked:'.length);
-      return c.json({
-        status: 'denied',
-        message: `当前为仅站长模式，共创准入已关闭（@${login}）`,
-      });
+      return c.json({status: 'denied', message: `当前为仅站长模式，共创准入已关闭（@${value.slice('denied_locked:'.length)}）`});
     }
     if (value.startsWith('denied:')) {
-      const login = value.slice('denied:'.length);
-      return c.json({
-        status: 'denied',
-        message: `当前 GitHub 账号（@${login}）未获得 Goodloop 仓库编辑权限`,
-      });
+      return c.json({status: 'denied', message: `当前 GitHub 账号（@${value.slice('denied:'.length)}）未获得 Goodloop 仓库编辑权限`});
     }
     return c.json({status: 'ready', token: value});
   });
@@ -657,7 +363,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     });
   });
 
-  // 3b. POST /api/admin/access-policy (owner-only co-creation gate switch)
+  // 3b. POST /api/admin/access-policy
   app.post('/api/admin/access-policy', async c => {
     const auth = await requireAuthorizedSession(c);
     if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
@@ -669,8 +375,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (body.mode !== 'owner_only' && body.mode !== 'collaborators') {
       return c.json({code: 'invalid-mode', message: 'mode 必须为 owner_only 或 collaborators'}, 400);
     }
-    const next = await writeAccessPolicy(env, body.mode, auth.session.login);
-    return c.json(next);
+    return c.json(await writeAccessPolicy(env, body.mode, auth.session.login));
   });
 
   // 4. POST /api/auth/logout
@@ -699,9 +404,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     const gw = getGateway(env);
     const [doc, tree] = await Promise.all([
       gw.getDoc(auth.session.accessToken, docId, preferredExt),
-      gw.getTreeOnly
-        ? gw.getTreeOnly(auth.session.accessToken)
-        : gw.getRepoState(auth.session.accessToken).then(s => s.tree),
+      gw.getTreeOnly ? gw.getTreeOnly(auth.session.accessToken) : gw.getRepoState(auth.session.accessToken).then(s => s.tree),
     ]);
     if (!doc) return c.json({code: 'doc-not-found', message: `找不到文档：${docId}`}, 404);
     const slot = findPageSourceInTree(tree as unknown as GoodloopTree, docId);
@@ -749,23 +452,14 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         for (const update of report.updatedItems) updatedItems.push({streamId: report.streamId, streamName: report.streamName, update});
         for (const withdrawn of report.withdrawnItems) withdrawnItems.push({streamId: report.streamId, streamName: report.streamName, withdrawn});
       } catch (err) {
-        errors.push({
-          manifestUrl: target.manifestUrl,
-          error: err instanceof Error ? err.message : String(err),
-        });
+        errors.push({manifestUrl: target.manifestUrl, error: err instanceof Error ? err.message : String(err)});
       }
     }
 
-    return c.json({
-      streams: state.streams.streams,
-      newItems,
-      updatedItems,
-      withdrawnItems,
-      errors,
-    });
+    return c.json({streams: state.streams.streams, newItems, updatedItems, withdrawnItems, errors});
   });
 
-  // 7b. POST /api/streams/preview (server-side SSRF-guarded fetch so non-CORS external blogs preview cleanly)
+  // 7b. POST /api/streams/preview
   app.post('/api/streams/preview', async c => {
     const auth = await requireAuthorizedSession(c);
     if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
@@ -837,7 +531,6 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       const docId = String(body.docId ?? '').trim();
       const content = typeof body.content === 'string' ? body.content : null;
       const ext = body.ext === '.mdx' ? '.mdx' : '.md';
-      const allowAnchorRemoval = body.allowAnchorRemoval === true;
       if (!DOC_ID_RE.test(docId) || content === null) {
         return c.json({code: 'invalid-payload', message: '缺少合法 docId 或 content'}, 400);
       }
@@ -847,52 +540,49 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
           return c.json({code: 'mdx-syntax-error', message: 'MDX 语法预检未通过', errors: mdxCheck.errors}, 400);
         }
       }
-      if (!allowAnchorRemoval) {
+      if (body.allowAnchorRemoval !== true) {
         const anchorCheck = checkProtectedAnchors(docId, content);
         if (!anchorCheck.ok) {
           return c.json(
-            {
-              code: 'protected-anchor-missing',
-              message: `缺失受保护锚点：${anchorCheck.missing.join('、')}`,
-              missing: anchorCheck.missing,
-            },
+            {code: 'protected-anchor-missing', message: `缺失受保护锚点：${anchorCheck.missing.join('、')}`, missing: anchorCheck.missing},
             400,
           );
         }
       }
-      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
-        ...casOpt,
-        upsert: [{path: `docs/${docId}${ext}`, content: `${content.replace(/\r\n?/g, '\n').trimEnd()}\n`}],
-        message: typeof body.message === 'string' && body.message.trim() ? body.message.trim() : `studio: 更新文档 ${docId}`,
-      });
-      return c.json(res);
+      return c.json(
+        await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+          ...casOpt,
+          upsert: [{path: `docs/${docId}${ext}`, content: `${content.replace(/\r\n?/g, '\n').trimEnd()}\n`}],
+          message: typeof body.message === 'string' && body.message.trim() ? body.message.trim() : `studio: 更新文档 ${docId}`,
+        }),
+      );
     }
 
     if (action === 'update_tree') {
       const check = validateGoodloopTree(body.tree);
       if (!check.ok) return c.json({code: 'invalid-tree', message: check.errors.join('；')}, 400);
-      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
-        ...casOpt,
-        upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(body.tree, null, 2)}\n`}],
-        message: typeof body.message === 'string' && body.message.trim() ? body.message.trim() : 'studio: 更新目录树结构',
-      });
-      return c.json(res);
+      return c.json(
+        await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+          ...casOpt,
+          upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(body.tree, null, 2)}\n`}],
+          message: typeof body.message === 'string' && body.message.trim() ? body.message.trim() : 'studio: 更新目录树结构',
+        }),
+      );
     }
 
     if (action === 'update_streams') {
       const check = validateStreamsRegistry(body.streams);
       if (!check.ok) return c.json({code: 'invalid-streams', message: check.errors.join('；')}, 400);
-      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
-        ...casOpt,
-        upsert: [{path: 'content/streams.json', content: `${JSON.stringify(check.registry, null, 2)}\n`}],
-        message: 'studio: 更新已登记水流名录',
-      });
-      return c.json(res);
+      return c.json(
+        await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+          ...casOpt,
+          upsert: [{path: 'content/streams.json', content: `${JSON.stringify(check.registry, null, 2)}\n`}],
+          message: 'studio: 更新已登记水流名录',
+        }),
+      );
     }
 
-    if (!state) {
-      return c.json({code: 'unknown-action', message: `不支持的写入动作：${action}`}, 400);
-    }
+    if (!state) return c.json({code: 'unknown-action', message: `不支持的写入动作：${action}`}, 400);
     const currentTree = state.tree as unknown as GoodloopTree;
 
     if (action === 'create_doc') {
@@ -904,10 +594,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         return c.json({code: 'invalid-payload', message: '缺少合法 docId 或 groupId'}, 400);
       }
       if (state.docs.some(d => d.docId === docId)) {
-        return c.json(
-          {code: 'doc-already-exists', message: `文档 ID「${docId}」已存在，请更换 Slug 或直接编辑原文档`},
-          409,
-        );
+        return c.json({code: 'doc-already-exists', message: `文档 ID「${docId}」已存在，请更换 Slug 或直接编辑原文档`}, 409);
       }
       const nextTree = structuredClone(currentTree);
       if (!appendPageToTreeGroup(nextTree, groupId, {doc: docId, addedAt: nowIsoInShanghai()})) {
@@ -916,23 +603,21 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       const check = validateGoodloopTree(nextTree);
       if (!check.ok) return c.json({code: 'invalid-tree', message: check.errors.join('；')}, 400);
 
-      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
-        ...casOpt,
-        upsert: [
-          {path: `docs/${docId}.md`, content: `${content.replace(/\r\n?/g, '\n').trimEnd()}\n`},
-          {path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`},
-        ],
-        message: `studio: 新建文档 ${docId}`,
-      });
-      return c.json(res);
+      return c.json(
+        await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+          ...casOpt,
+          upsert: [
+            {path: `docs/${docId}.md`, content: `${content.replace(/\r\n?/g, '\n').trimEnd()}\n`},
+            {path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`},
+          ],
+          message: `studio: 新建文档 ${docId}`,
+        }),
+      );
     }
 
     if (action === 'delete_doc') {
       const docId = String(body.docId ?? '').trim();
-      const deleteFile = body.deleteFile === true;
-      if (!DOC_ID_RE.test(docId)) {
-        return c.json({code: 'invalid-doc-id', message: `非法文档 ID：${docId}`}, 400);
-      }
+      if (!DOC_ID_RE.test(docId)) return c.json({code: 'invalid-doc-id', message: `非法文档 ID：${docId}`}, 400);
       if (PROTECTED_ANCHORS[docId]?.length && body.allowAnchorRemoval !== true) {
         return c.json({code: 'protected-doc', message: `文档 ${docId} 包含受保护公共锚点，禁止直接删除`}, 400);
       }
@@ -945,16 +630,18 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
 
       const existing = state.docs.find(d => d.docId === docId);
       const i18nPaths = state.i18nDocPaths?.[docId] ?? [];
-      const removePaths = deleteFile
-        ? Array.from(new Set([...(existing ? [`docs/${docId}${existing.ext}`] : []), ...i18nPaths]))
-        : [];
-      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
-        ...casOpt,
-        upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`}],
-        remove: removePaths,
-        message: `studio: 移出文档 ${docId}`,
-      });
-      return c.json(res);
+      const removePaths =
+        body.deleteFile === true
+          ? Array.from(new Set([...(existing ? [`docs/${docId}${existing.ext}`] : []), ...i18nPaths]))
+          : [];
+      return c.json(
+        await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+          ...casOpt,
+          upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`}],
+          remove: removePaths,
+          message: `studio: 移出文档 ${docId}`,
+        }),
+      );
     }
 
     if (action === 'ingest_stream_item') {
@@ -976,10 +663,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         try {
           assertSafePublicHttpsUrl(body.contentUrl);
         } catch (err) {
-          return c.json(
-            {code: 'invalid-content-url', message: err instanceof Error ? err.message : '非法上游正文地址'},
-            400,
-          );
+          return c.json({code: 'invalid-content-url', message: err instanceof Error ? err.message : '非法上游正文地址'}, 400);
         }
         try {
           const fetched = await safeFetchText(body.contentUrl, {fetchImpl: fetcher, timeoutMs: 8_000});
@@ -988,10 +672,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
           }
           rawContent = fetched.text;
         } catch (err) {
-          return c.json(
-            {code: 'upstream-fetch-failed', message: err instanceof Error ? err.message : '拉取上游正文失败'},
-            502,
-          );
+          return c.json({code: 'upstream-fetch-failed', message: err instanceof Error ? err.message : '拉取上游正文失败'}, 502);
         }
       }
 
@@ -1007,11 +688,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         const anchorCheck = checkProtectedAnchors(docId, compiled.markdown);
         if (!anchorCheck.ok) {
           return c.json(
-            {
-              code: 'protected-anchor-missing',
-              message: `缺失受保护锚点：${anchorCheck.missing.join('、')}`,
-              missing: anchorCheck.missing,
-            },
+            {code: 'protected-anchor-missing', message: `缺失受保护锚点：${anchorCheck.missing.join('、')}`, missing: anchorCheck.missing},
             400,
           );
         }
@@ -1068,23 +745,12 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     return c.json({code: 'unknown-action', message: `不支持的写入动作：${action}`}, 400);
   });
 
-  // 9. POST /api/repo/upload-image (zero-friction Cmd+V / drag-drop image upload to static/img/uploads/)
-  const IMAGE_MIME_EXT: Record<string, string> = {
-    'image/png': 'png',
-    'image/jpeg': 'jpg',
-    'image/webp': 'webp',
-    'image/gif': 'gif',
-    'image/avif': 'avif',
-  };
+  // 9. POST /api/repo/upload-image
   app.post('/api/repo/upload-image', async c => {
     const auth = await requireAuthorizedSession(c);
     if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
     const {session} = auth;
-    const body = (await c.req.json().catch(() => null)) as {
-      filename?: string;
-      mimeType?: string;
-      base64?: string;
-    } | null;
+    const body = (await c.req.json().catch(() => null)) as {filename?: string; mimeType?: string; base64?: string} | null;
     const mimeType = typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
     const ext = IMAGE_MIME_EXT[mimeType];
     if (!ext) {
@@ -1094,27 +760,19 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (!rawBase64 || !/^[A-Za-z0-9+/=]+$/.test(rawBase64)) {
       return c.json({code: 'invalid-image-payload', message: '图片数据格式无效'}, 400);
     }
-    const approxBytes = Math.floor((rawBase64.length * 3) / 4);
-    if (approxBytes > 5 * 1024 * 1024) {
+    if (Math.floor((rawBase64.length * 3) / 4) > 5 * 1024 * 1024) {
       return c.json({code: 'image-too-large', message: '单张图片不能超过 5 MB'}, 413);
     }
     const now = new Date();
     const ym = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-    const rand = Math.random().toString(36).slice(2, 6);
-    const fileName = `${Date.now()}-${rand}.${ext}`;
+    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
     const repoPath = `static/img/uploads/${ym}/${fileName}`;
     const env = resolveEnv(c.env, options?.envOverride);
-    const gw = getGateway(env);
-    const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+    const res = await getGateway(env).commitOrPr(session.accessToken, session.canPush, session.login, {
       upsert: [{path: repoPath, content: rawBase64, encoding: 'base64'}],
       message: `studio: 上传图片 ${fileName}`,
     });
-    const publicUrl = `/img/uploads/${ym}/${fileName}`;
-    return c.json({
-      ...res,
-      path: repoPath,
-      url: publicUrl,
-    });
+    return c.json({...res, path: repoPath, url: `/img/uploads/${ym}/${fileName}`});
   });
 
   return app;

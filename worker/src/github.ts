@@ -64,12 +64,18 @@ export interface RepoGateway {
   ): Promise<MutationResult>;
 }
 
+export interface SnapshotKvStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, opts?: {expirationTtl?: number}): Promise<void>;
+}
+
 export interface GitHubGatewayConfig {
   owner: string;
   repo: string;
   branch: string;
   apiBase?: string;
   fetchImpl?: typeof fetch;
+  snapshotStore?: SnapshotKvStore;
 }
 
 export function detectHasMdxComponents(raw: string, ext: '.md' | '.mdx'): boolean {
@@ -109,12 +115,15 @@ interface CachedStaticSnapshot {
 
 const immutableSnapshotCache = new Map<string, CachedStaticSnapshot>();
 
+const SNAPSHOT_KV_TTL_SEC = 3600;
+
 export class GitHubRepoGateway implements RepoGateway {
   private readonly apiBase: string;
   private readonly fetcher: typeof fetch;
   private readonly owner: string;
   private readonly repo: string;
   private readonly branch: string;
+  private readonly snapshotStore?: SnapshotKvStore;
 
   constructor(cfg: GitHubGatewayConfig) {
     this.owner = cfg.owner;
@@ -124,6 +133,7 @@ export class GitHubRepoGateway implements RepoGateway {
     this.fetcher = cfg.fetchImpl
       ? (input, init) => cfg.fetchImpl!(input, init)
       : (input, init) => fetch(input, init);
+    this.snapshotStore = cfg.snapshotStore;
   }
 
   private async gh<T>(token: string, path: string, init?: RequestInit): Promise<T> {
@@ -170,7 +180,8 @@ export class GitHubRepoGateway implements RepoGateway {
   async getRepoState(accessToken: string): Promise<RepoStateSnapshot> {
     const headSha = await this.getHeadSha(accessToken);
     const cacheKey = `${this.owner}/${this.repo}@${headSha}`;
-    const cached = immutableSnapshotCache.get(cacheKey);
+    const kvKey = `snap:${cacheKey}`;
+    let staticSnap = immutableSnapshotCache.get(cacheKey);
 
     const runsPromise = this.gh<{
       workflow_runs?: Array<{
@@ -189,7 +200,22 @@ export class GitHubRepoGateway implements RepoGateway {
       `/repos/${this.owner}/${this.repo}/actions/runs?per_page=8`,
     ).catch(() => ({workflow_runs: []}));
 
-    let staticSnap = cached;
+    // L2 Cloudflare KV 跨实例不可变快照缓存（按不可变 headSha 命中，故障静默回退）
+    if (!staticSnap && this.snapshotStore) {
+      try {
+        const rawKv = await this.snapshotStore.get(kvKey);
+        if (rawKv) {
+          const parsed = JSON.parse(rawKv) as CachedStaticSnapshot;
+          if (parsed && parsed.tree && parsed.streams && Array.isArray(parsed.docs)) {
+            staticSnap = parsed;
+            immutableSnapshotCache.set(cacheKey, staticSnap);
+          }
+        }
+      } catch {
+        // KV 读取失败时静默回退 GitHub 源站
+      }
+    }
+
     if (!staticSnap) {
       const [treeRes, treeJsonRes, streamsJsonRes] = await Promise.all([
         this.gh<{tree: Array<{path: string; type: string; sha: string}>}>(
@@ -245,6 +271,9 @@ export class GitHubRepoGateway implements RepoGateway {
         if (oldest) immutableSnapshotCache.delete(oldest);
       }
       immutableSnapshotCache.set(cacheKey, staticSnap);
+      if (this.snapshotStore) {
+        await this.snapshotStore.put(kvKey, JSON.stringify(staticSnap), {expirationTtl: SNAPSHOT_KV_TTL_SEC}).catch(() => {});
+      }
     }
 
     const runsRes = await runsPromise;

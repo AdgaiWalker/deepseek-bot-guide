@@ -839,3 +839,61 @@ test('worker 属性测试：访问控制在任意 (login, canPush, policyMode, k
     {seed: 20261220, numRuns: 36},
   );
 });
+
+test('worker: L2 KV 跨实例不可变快照缓存命中时零 tree/blob 上游请求', async () => {
+  const {GitHubRepoGateway} = await import('./github.ts');
+  const kvStore = new Map<string, string>();
+  const kv = {
+    async get(k: string) {
+      return kvStore.get(k) ?? null;
+    },
+    async put(k: string, v: string) {
+      kvStore.set(k, v);
+    },
+  };
+  let treeOrBlobCalls = 0;
+  let totalCalls = 0;
+  const mockFetch = (async (input: string | URL | Request) => {
+    totalCalls += 1;
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('/git/ref/heads/main')) return Response.json({object: {sha: 'kv-unique-sha-999'}});
+    if (url.includes('/actions/runs')) return Response.json({workflow_runs: []});
+    treeOrBlobCalls += 1;
+    if (url.includes('/git/trees/')) return Response.json({tree: [{path: 'docs/tools.md', type: 'blob', sha: 'b1'}]});
+    if (url.includes('/contents/content/goodloop-tree.json')) {
+      return Response.json({content: Buffer.from(JSON.stringify({id: 'goodloop', parentId: null, children: []})).toString('base64')});
+    }
+    if (url.includes('/contents/content/streams.json')) {
+      return Response.json({content: Buffer.from(JSON.stringify({version: 1, streams: []})).toString('base64')});
+    }
+    if (url.includes('/git/blobs/')) return Response.json({content: Buffer.from('# 工具\n').toString('base64')});
+    return new Response('not found', {status: 404});
+  }) as typeof fetch;
+
+  const gw1 = new GitHubRepoGateway({
+    owner: 'AdgaiWalker',
+    repo: 'kv-cache-test-repo',
+    branch: 'main',
+    fetchImpl: mockFetch,
+    snapshotStore: kv,
+  });
+  const first = await gw1.getRepoState('tok');
+  assert.equal(first.headSha, 'kv-unique-sha-999');
+  assert(kvStore.has('snap:AdgaiWalker/kv-cache-test-repo@kv-unique-sha-999'));
+
+  // 模拟全新边缘实例直接命中 L2 KV
+  kvStore.set('snap:AdgaiWalker/kv-cold-instance@kv-unique-sha-999', kvStore.get('snap:AdgaiWalker/kv-cache-test-repo@kv-unique-sha-999')!);
+  totalCalls = 0;
+  treeOrBlobCalls = 0;
+  const gw2 = new GitHubRepoGateway({
+    owner: 'AdgaiWalker',
+    repo: 'kv-cold-instance',
+    branch: 'main',
+    fetchImpl: mockFetch,
+    snapshotStore: kv,
+  });
+  const second = await gw2.getRepoState('tok');
+  assert.equal(second.docs[0]?.docId, 'tools');
+  assert.equal(treeOrBlobCalls, 0, '冷实例命中 L2 KV 时不得发 tree/blob 请求');
+  assert.equal(totalCalls, 2, '仅发 ref HEAD + actions runs 2 次请求');
+});

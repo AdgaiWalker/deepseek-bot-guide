@@ -1,44 +1,36 @@
-import {lazy, Suspense, useEffect, useId, useMemo, useRef, useState} from 'react';
-import DOMPurify from 'dompurify';
-import {Marked} from 'marked';
-import {checkProtectedAnchors, stripSafeYamlFrontmatter, validateMdxSyntax} from '@stream-river/core';
+import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react';
+import {checkProtectedAnchors, validateMdxSyntax} from '@stream-river/core';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  Check,
   Code2,
   Columns2,
   ExternalLink,
   Eye,
-  FilePlus,
-  FolderPlus,
   Lock,
   MoreHorizontal,
-  Pencil,
   PenLine,
   RotateCcw,
   Save,
-  Search,
   Trash2,
-  Waves,
-  X,
 } from 'lucide-react';
 import {
   registerUploadedImagePreview,
-  resolveStudioImagePreviewUrl,
   StudioApiError,
   studioApi,
   type StudioDocDetail,
   type StudioRepoState,
 } from '../api.ts';
 import {CodeEditor} from '../components/CodeEditor.tsx';
+import {DocsSidebar} from '../components/DocsSidebar.tsx';
 import {
-  buildDocTemplate,
-  defaultTemplateForGroup,
-  DOC_TEMPLATES,
-  type DocTemplateId,
-} from '../doc-templates.ts';
+  clearLocalDraft,
+  previewMarked,
+  readLocalDraft,
+  renderDocPreviewHtml,
+  writeLocalDraft,
+} from '../lib/doc-preview.ts';
 import {
   reassembleEditableDocument,
   splitEditableDocument,
@@ -57,100 +49,9 @@ import {
 
 const LazyMilkdownEditor = lazy(() => import('../components/MilkdownEditor.tsx'));
 
-export {listEditableGroups};
+export {listEditableGroups, previewMarked};
 
 type ViewMode = 'wysiwyg' | 'source' | 'preview' | 'split';
-type CreatorMode = null | 'doc' | 'group';
-
-const DRAFT_KEY_PREFIX = 'goodloop_studio_draft:';
-
-function readLocalDraft(docId: string): string | null {
-  try {
-    return window.localStorage.getItem(`${DRAFT_KEY_PREFIX}${docId}`);
-  } catch {
-    return null;
-  }
-}
-
-function writeLocalDraft(docId: string, content: string): void {
-  try {
-    window.localStorage.setItem(`${DRAFT_KEY_PREFIX}${docId}`, content);
-  } catch {
-    // ignore quota or privacy mode errors
-  }
-}
-
-function clearLocalDraft(docId: string): void {
-  try {
-    window.localStorage.removeItem(`${DRAFT_KEY_PREFIX}${docId}`);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-const PREVIEW_STAGE_LABELS: Record<string, string> = {
-  give: '先用上',
-  grow: '接着练',
-  'co-create': '一起解',
-};
-const PREVIEW_KIND_LABELS: Record<string, string> = {
-  prompt: '可复制提示词',
-  tool: '实践工具',
-  material: '实践资料',
-  problem: '共创议题',
-};
-const PREVIEW_STATUS_LABELS: Record<string, string> = {
-  verified: '已实测',
-  draft: '草稿框架',
-  testing: '实测中',
-  archived: '已归档',
-};
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-export const previewMarked = new Marked({gfm: true, breaks: true});
-previewMarked.use({
-  renderer: {
-    code({text, lang}) {
-      const info = (lang ?? '').trim();
-      if (/^prompt(?:\s|$)/.test(info)) {
-        const meta = info.slice('prompt'.length).trim();
-        const titleMatch = meta.match(/title=(["'])(.*?)\1/);
-        const label = titleMatch?.[2]?.trim() || '可直接复制的提示词';
-        return `<section class="preview-prompt"><header class="preview-prompt-head"><span>${escapeHtml(label)}</span><span class="preview-prompt-badge">可复制提示词</span></header><pre class="preview-prompt-body"><code>${escapeHtml(text)}</code></pre></section>\n`;
-      }
-      return false;
-    },
-    image({href, title, text}) {
-      const resolved = resolveStudioImagePreviewUrl(href ?? '');
-      const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-      return `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(text ?? '')}"${titleAttr} style="max-width:100%;border-radius:8px;" />`;
-    },
-  },
-});
-
-function buildPreviewMetaHtml(data: Record<string, unknown>): string {
-  const items: string[] = [];
-  if (typeof data.stage === 'string' && PREVIEW_STAGE_LABELS[data.stage.trim()]) {
-    items.push(PREVIEW_STAGE_LABELS[data.stage.trim()]!);
-  }
-  if (typeof data.kind === 'string' && PREVIEW_KIND_LABELS[data.kind.trim()]) {
-    items.push(PREVIEW_KIND_LABELS[data.kind.trim()]!);
-  }
-  if (typeof data.status === 'string' && PREVIEW_STATUS_LABELS[data.status.trim()]) {
-    items.push(PREVIEW_STATUS_LABELS[data.status.trim()]!);
-  }
-  if (typeof data.cost === 'string' && data.cost.trim() && data.cost.trim().length <= 80) {
-    items.push(data.cost.trim());
-  }
-  if (typeof data.tested_on === 'string' && data.tested_on.trim() && data.tested_on.trim().length <= 80) {
-    items.push(data.tested_on.trim());
-  }
-  if (!items.length) return '';
-  return `<p class="preview-meta">${items.map(item => `<span>${escapeHtml(item)}</span>`).join(' · ')}</p>\n`;
-}
 
 export function TreeDocsView({
   state,
@@ -166,7 +67,6 @@ export function TreeDocsView({
   onWideChange?: (wide: boolean) => void;
 }) {
   const groups = useMemo(() => listEditableGroups(state), [state]);
-  const subGroupCount = useMemo(() => groups.filter(g => g.isSubGroup).length, [groups]);
   const titleByDoc = useMemo(() => new Map(state.docs.map(d => [d.docId, d.title])), [state.docs]);
   const extByDoc = useMemo(() => new Map(state.docs.map(d => [d.docId, d.ext])), [state.docs]);
 
@@ -179,50 +79,17 @@ export function TreeDocsView({
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
-  // On-demand sidebar search
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // On-demand creator forms
-  const [creatorMode, setCreatorMode] = useState<CreatorMode>(null);
-  const [newDocTitle, setNewDocTitle] = useState('');
-  const [newDocSlug, setNewDocSlug] = useState('');
-  const [newDocGroup, setNewDocGroup] = useState(
-    () => groups.find(g => g.id === 'give-first')?.id ?? groups[0]?.id ?? '',
-  );
-  const [newDocTemplate, setNewDocTemplate] = useState<DocTemplateId>(() =>
-    defaultTemplateForGroup(groups.find(g => g.id === 'give-first')?.id ?? groups[0]?.id ?? ''),
-  );
-  const [templateTouched, setTemplateTouched] = useState(false);
-  const [newGroupName, setNewGroupName] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
-  const [invalidField, setInvalidField] = useState<string | null>(null);
-
-  // On-demand group rename / empty-group delete
-  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState('');
-  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
-
-  const titleInputRef = useRef<HTMLInputElement>(null);
-  const slugInputRef = useRef<HTMLInputElement>(null);
-  const groupInputRef = useRef<HTMLInputElement>(null);
   const moreMenuRef = useRef<HTMLDetailsElement>(null);
   const editorSheetRef = useRef<HTMLDivElement>(null);
   const docCacheRef = useRef<Map<string, StudioDocDetail>>(new Map());
   const headShaRef = useRef(state.headSha);
   headShaRef.current = state.headSha;
   const lastCompositionEndRef = useRef<number>(-1);
-  const formErrorId = useId();
 
   useEffect(() => {
     onWideChange?.(viewMode === 'split');
     return () => onWideChange?.(false);
   }, [viewMode, onWideChange]);
-
-  useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus();
-  }, [searchOpen]);
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -259,8 +126,7 @@ export function TreeDocsView({
       }
     };
 
-    const cacheKey = `${headShaRef.current}:${selectedDocId}`;
-    const cached = docCacheRef.current.get(cacheKey);
+    const cached = docCacheRef.current.get(`${headShaRef.current}:${selectedDocId}`);
     if (cached) {
       setLoadingDoc(false);
       applyLoadedDoc(cached);
@@ -307,7 +173,6 @@ export function TreeDocsView({
     return () => window.clearTimeout(timer);
   }, [docDetail, draftText, isDirty]);
 
-  // 有未保存修改时拦截误关页/误刷新
   useEffect(() => {
     if (!isDirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -335,21 +200,7 @@ export function TreeDocsView({
   }, [docDetail, draftText]);
 
   const needsPreview = viewMode === 'preview' || viewMode === 'split' || isStreamSourced;
-  const previewHtml = useMemo(() => {
-    if (!needsPreview) return '';
-    let data: Record<string, unknown> = {};
-    let body = draftText;
-    try {
-      const parsed = stripSafeYamlFrontmatter(draftText);
-      data = parsed.data;
-      body = parsed.body;
-    } catch {
-      body = draftText.replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
-    }
-    const metaHtml = buildPreviewMetaHtml(data);
-    const rawHtml = previewMarked.parse(body, {async: false}) as string;
-    return DOMPurify.sanitize(`${metaHtml}${rawHtml}`);
-  }, [draftText, needsPreview]);
+  const previewHtml = useMemo(() => (needsPreview ? renderDocPreviewHtml(draftText) : ''), [draftText, needsPreview]);
 
   const streamOriginUrl = useMemo(() => {
     if (!docDetail?.source) return null;
@@ -362,20 +213,6 @@ export function TreeDocsView({
     return docDetail.sourcePublic === false ? stream.origin : stream.postUrlTemplate.replace('{slug}', slug);
   }, [docDetail, state.streams.streams]);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredGroups = useMemo(() => {
-    if (!normalizedQuery) return groups;
-    return groups
-      .map(g => ({
-        ...g,
-        pages: g.pages.filter(p => {
-          const title = (titleByDoc.get(p.doc) ?? p.doc).toLowerCase();
-          return title.includes(normalizedQuery) || p.doc.toLowerCase().includes(normalizedQuery);
-        }),
-      }))
-      .filter(g => g.pages.length > 0 || g.label.toLowerCase().includes(normalizedQuery));
-  }, [groups, normalizedQuery, titleByDoc]);
-
   const shouldGuardImeEnter = (e: React.KeyboardEvent): boolean => {
     if (e.key !== 'Enter') return false;
     const native = e.nativeEvent as KeyboardEvent;
@@ -385,13 +222,6 @@ export function TreeDocsView({
       return true;
     }
     return false;
-  };
-
-  const closeCreator = () => {
-    setCreatorMode(null);
-    setFormError(null);
-    setInvalidField(null);
-    setTemplateTouched(false);
   };
 
   const closeMoreMenu = () => {
@@ -476,165 +306,50 @@ export function TreeDocsView({
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, []);
 
-  const handleReorder = async (delta: -1 | 1) => {
-    if (!docDetail) return;
-    const nextTree = reorderDocInTree(state.tree, docDetail.docId, delta);
+  const runTreeUpdate = async (
+    nextTree: StudioRepoState['tree'] | null,
+    message: string,
+    okText: string,
+    errFallback: string,
+  ) => {
     if (!nextTree) return;
     setSaving(true);
     try {
-      await studioApi.mutate({
-        confirm: true,
-        action: 'update_tree',
-        baseSha: state.headSha,
-        tree: nextTree,
-        message: `studio: 调整 ${docDetail.docId} 顺序`,
-      });
+      await studioApi.mutate({confirm: true, action: 'update_tree', baseSha: state.headSha, tree: nextTree, message});
       await onReload();
-      onStatus({tone: 'ok', text: delta < 0 ? '已上移' : '已下移'});
+      onStatus({tone: 'ok', text: okText});
     } catch (err) {
-      reportMutateError(err, '调序失败');
+      reportMutateError(err, errFallback);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleMoveGroup = async (targetGroupId: string) => {
-    if (!docDetail) return;
-    const nextTree = moveDocInTree(state.tree, docDetail.docId, targetGroupId);
-    if (!nextTree) return;
-    const targetLabel = groups.find(g => g.id === targetGroupId)?.label ?? targetGroupId;
+  const handleCreateDoc = async (params: {slug: string; title: string; groupId: string; content: string}) => {
     setSaving(true);
     try {
-      await studioApi.mutate({
-        confirm: true,
-        action: 'update_tree',
-        baseSha: state.headSha,
-        tree: nextTree,
-        message: `studio: 移动 ${docDetail.docId} 至 ${targetGroupId}`,
-      });
-      await onReload();
-      onStatus({tone: 'ok', text: `已移至 ${targetLabel}`});
-    } catch (err) {
-      reportMutateError(err, '移动失败');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleRenameGroup = async (e: React.FormEvent, groupId: string) => {
-    e.preventDefault();
-    const nextTree = renameGroupInTree(state.tree, groupId, renameDraft);
-    if (!nextTree) {
-      setRenamingGroupId(null);
-      return;
-    }
-    setSaving(true);
-    try {
-      await studioApi.mutate({
-        confirm: true,
-        action: 'update_tree',
-        baseSha: state.headSha,
-        tree: nextTree,
-        message: `studio: 重命名分组 ${groupId}`,
-      });
-      setRenamingGroupId(null);
-      await onReload();
-      onStatus({tone: 'ok', text: `已重命名为「${renameDraft.trim()}」`});
-    } catch (err) {
-      reportMutateError(err, '重命名失败');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteEmptyGroup = async (groupId: string) => {
-    const nextTree = deleteEmptyGroupInTree(state.tree, groupId);
-    if (!nextTree) return;
-    setSaving(true);
-    try {
-      await studioApi.mutate({
-        confirm: true,
-        action: 'update_tree',
-        baseSha: state.headSha,
-        tree: nextTree,
-        message: `studio: 删除空分组 ${groupId}`,
-      });
-      setConfirmDeleteGroupId(null);
-      await onReload();
-      onStatus({tone: 'ok', text: '已删除空分组'});
-    } catch (err) {
-      reportMutateError(err, '删除分组失败');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleCreateDoc = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const title = newDocTitle.trim();
-    if (!title) {
-      setInvalidField('title');
-      setFormError('请输入页面标题');
-      titleInputRef.current?.focus();
-      return;
-    }
-    const manualSlug = newDocSlug
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    const titleAscii = title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 24);
-    const now = new Date();
-    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const rand = Math.random().toString(36).slice(2, 6);
-    const slug = manualSlug || (titleAscii ? `${titleAscii}-${rand}` : `p-${stamp}-${rand}`);
-    setFormError(null);
-    setInvalidField(null);
-    setSaving(true);
-    try {
-      const targetGroup = newDocGroup || groups[0]?.id;
       await studioApi.mutate({
         confirm: true,
         action: 'create_doc',
         baseSha: state.headSha,
-        docId: slug,
-        title,
-        groupId: targetGroup,
-        content: buildDocTemplate(newDocTemplate, title),
+        docId: params.slug,
+        title: params.title,
+        groupId: params.groupId,
+        content: params.content,
       });
-      setNewDocSlug('');
-      setNewDocTitle('');
-      closeCreator();
       await onReload();
-      setSelectedDocId(slug);
-      onStatus({tone: 'ok', text: `已新建「${title}」`});
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : '新建失败');
+      setSelectedDocId(params.slug);
+      onStatus({tone: 'ok', text: `已新建「${params.title}」`});
     } finally {
       setSaving(false);
     }
   };
 
-  const handleCreateGroup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const title = newGroupName.trim();
-    if (!title) {
-      setInvalidField('group');
-      setFormError('请输入分组名称');
-      groupInputRef.current?.focus();
-      return;
-    }
-    const id = `group-${Date.now().toString(36)}`;
+  const handleCreateGroup = async (title: string) => {
     const nextTree = structuredClone(state.tree);
     const handbook = nextTree.children.find(n => n.kind === 'section' && Array.isArray(n.children));
     if (!handbook?.children) return;
-    handbook.children.push({id, title, kind: 'group', pages: []});
-    setFormError(null);
-    setInvalidField(null);
+    handbook.children.push({id: `group-${Date.now().toString(36)}`, title, kind: 'group', pages: []});
     setSaving(true);
     try {
       await studioApi.mutate({
@@ -644,12 +359,8 @@ export function TreeDocsView({
         tree: nextTree,
         message: `studio: 新建分组 ${title}`,
       });
-      setNewGroupName('');
-      closeCreator();
       await onReload();
       onStatus({tone: 'ok', text: `已新建分组「${title}」`});
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : '新建失败');
     } finally {
       setSaving(false);
     }
@@ -658,13 +369,7 @@ export function TreeDocsView({
   const handleRemoveDoc = async (docId: string) => {
     setSaving(true);
     try {
-      await studioApi.mutate({
-        confirm: true,
-        action: 'delete_doc',
-        baseSha: state.headSha,
-        docId,
-        deleteFile: true,
-      });
+      await studioApi.mutate({confirm: true, action: 'delete_doc', baseSha: state.headSha, docId, deleteFile: true});
       clearLocalDraft(docId);
       setConfirmRemove(false);
       await onReload();
@@ -691,16 +396,10 @@ export function TreeDocsView({
         reader.onerror = () => reject(new Error('读取图片失败'));
         reader.readAsDataURL(file);
       });
-      const res = await studioApi.uploadImage({
-        filename: file.name,
-        mimeType: file.type || 'image/png',
-        base64,
-      });
+      const res = await studioApi.uploadImage({filename: file.name, mimeType: file.type || 'image/png', base64});
       registerUploadedImagePreview(res.url, URL.createObjectURL(file));
       if (res.mode === 'commit' && res.commitSha && onPatchState) {
-        if (docDetail) {
-          docCacheRef.current.set(`${res.commitSha}:${docDetail.docId}`, docDetail);
-        }
+        if (docDetail) docCacheRef.current.set(`${res.commitSha}:${docDetail.docId}`, docDetail);
         onPatchState(prev => ({...prev, headSha: res.commitSha!}));
       } else {
         await onReload();
@@ -718,322 +417,37 @@ export function TreeDocsView({
   };
 
   const focusBodyEditor = () => {
-    const root = editorSheetRef.current;
-    if (!root) return;
-    const target = root.querySelector<HTMLElement>('.ProseMirror, .cm-content');
-    target?.focus();
+    editorSheetRef.current?.querySelector<HTMLElement>('.ProseMirror, .cm-content')?.focus();
   };
 
   return (
     <div className="docs-layout">
-      <aside className="docs-sidebar ux-scroll-fade-y" aria-label="文档目录">
-        <div className="row-between" style={{padding: '0 4px 8px'}}>
-          <span className="muted" style={{fontSize: 12, fontWeight: 600}}>
-            目录 <span className="mono ux-tabular" style={{marginLeft: 4}}>{state.headSha.slice(0, 7)}</span>
-          </span>
-          <div className="row" style={{gap: 2}}>
-            <button
-              type="button"
-              className="btn btn-icon ux-btn-squish"
-              aria-label="筛选目录"
-              aria-expanded={searchOpen}
-              onClick={() => {
-                setSearchOpen(v => {
-                  if (v) setSearchQuery('');
-                  return !v;
-                });
-              }}
-            >
-              <Search size={15} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="btn btn-icon ux-btn-squish"
-              aria-label="新建页面"
-              aria-expanded={creatorMode === 'doc'}
-              onClick={() => {
-                setFormError(null);
-                setInvalidField(null);
-                setTemplateTouched(false);
-                const preferredGroup = groups.find(g => g.id === 'give-first')?.id ?? groups[0]?.id ?? '';
-                if (!groups.some(g => g.id === newDocGroup)) {
-                  setNewDocGroup(preferredGroup);
-                  setNewDocTemplate(defaultTemplateForGroup(preferredGroup));
-                }
-                setCreatorMode(m => (m === 'doc' ? null : 'doc'));
-              }}
-            >
-              <FilePlus size={15} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="btn btn-icon ux-btn-squish"
-              aria-label="新建分组"
-              aria-expanded={creatorMode === 'group'}
-              onClick={() => {
-                setFormError(null);
-                setInvalidField(null);
-                setCreatorMode(m => (m === 'group' ? null : 'group'));
-              }}
-            >
-              <FolderPlus size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="inline-search" hidden={!searchOpen}>
-          <input
-            ref={searchInputRef}
-            className="input"
-            placeholder="筛选标题或 slug"
-            aria-label="筛选目录"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Escape') {
-                setSearchQuery('');
-                setSearchOpen(false);
-              }
-            }}
-          />
-        </div>
-
-        <div
-          className="inline-creator"
-          hidden={!creatorMode}
-          onKeyDown={e => {
-            if (e.key === 'Escape') closeCreator();
-          }}
-        >
-          {creatorMode === 'doc' ? (
-            <form
-              className="studio-form"
-              noValidate
-              onSubmit={e => void handleCreateDoc(e)}
-              onKeyDown={e => {
-                if (shouldGuardImeEnter(e)) e.preventDefault();
-              }}
-            >
-              <div className="row-between">
-                <strong style={{fontSize: 12.5}}>新建页面</strong>
-                <button type="button" className="btn btn-icon" aria-label="关闭" onClick={closeCreator}>
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </div>
-              <input
-                ref={titleInputRef}
-                className="input"
-                placeholder="标题"
-                aria-label="页面标题"
-                aria-invalid={invalidField === 'title' || undefined}
-                aria-describedby={invalidField === 'title' && formError ? formErrorId : undefined}
-                value={newDocTitle}
-                onCompositionEnd={() => {
-                  lastCompositionEndRef.current = performance.now();
-                }}
-                onChange={e => setNewDocTitle(e.target.value)}
-              />
-              <input
-                ref={slugInputRef}
-                className="input mono"
-                placeholder="英文 slug（可留空自动生成）"
-                aria-label="页面 slug"
-                aria-invalid={invalidField === 'slug' || undefined}
-                aria-describedby={invalidField === 'slug' && formError ? formErrorId : undefined}
-                value={newDocSlug}
-                onCompositionEnd={() => {
-                  lastCompositionEndRef.current = performance.now();
-                }}
-                onChange={e => setNewDocSlug(e.target.value)}
-              />
-              <select
-                className="select"
-                aria-label="所属分组"
-                value={newDocGroup}
-                onChange={e => {
-                  const nextGroup = e.target.value;
-                  setNewDocGroup(nextGroup);
-                  if (!templateTouched) {
-                    setNewDocTemplate(defaultTemplateForGroup(nextGroup));
-                  }
-                }}
-              >
-                {groups.map(g => (
-                  <option key={g.id} value={g.id}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="select"
-                aria-label="页面模板"
-                value={newDocTemplate}
-                onChange={e => {
-                  setTemplateTouched(true);
-                  setNewDocTemplate(e.target.value as DocTemplateId);
-                }}
-              >
-                {DOC_TEMPLATES.map(tpl => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.label}
-                  </option>
-                ))}
-              </select>
-              {formError ? (
-                <span id={formErrorId} className="field-error" role="alert">
-                  {formError}
-                </span>
-              ) : null}
-              <button type="submit" className="btn btn-primary ux-btn-squish" disabled={saving}>
-                创建
-              </button>
-            </form>
-          ) : (
-            <form
-              className="studio-form"
-              noValidate
-              onSubmit={e => void handleCreateGroup(e)}
-              onKeyDown={e => {
-                if (shouldGuardImeEnter(e)) e.preventDefault();
-              }}
-            >
-              <div className="row-between">
-                <strong style={{fontSize: 12.5}}>新建分组</strong>
-                <button type="button" className="btn btn-icon" aria-label="关闭" onClick={closeCreator}>
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </div>
-              <input
-                ref={groupInputRef}
-                className="input"
-                placeholder="分组名"
-                aria-label="分组名称"
-                aria-invalid={invalidField === 'group' || undefined}
-                aria-describedby={invalidField === 'group' && formError ? formErrorId : undefined}
-                value={newGroupName}
-                onCompositionEnd={() => {
-                  lastCompositionEndRef.current = performance.now();
-                }}
-                onChange={e => setNewGroupName(e.target.value)}
-              />
-              {formError ? (
-                <span id={formErrorId} className="field-error" role="alert">
-                  {formError}
-                </span>
-              ) : null}
-              <button type="submit" className="btn btn-primary ux-btn-squish" disabled={saving}>
-                添加
-              </button>
-            </form>
-          )}
-        </div>
-
-        {filteredGroups.map(group => {
-          const canDeleteGroup = group.isSubGroup && group.pages.length === 0 && subGroupCount > 1;
-          return (
-            <div key={group.id}>
-              {renamingGroupId === group.id ? (
-                <form
-                  className="studio-form"
-                  style={{padding: '6px 4px'}}
-                  noValidate
-                  onSubmit={e => void handleRenameGroup(e, group.id)}
-                  onKeyDown={e => {
-                    if (e.key === 'Escape') setRenamingGroupId(null);
-                    if (shouldGuardImeEnter(e)) e.preventDefault();
-                  }}
-                >
-                  <div className="row" style={{gap: 4}}>
-                    <input
-                      className="input"
-                      style={{flex: 1, minBlockSize: 30, padding: '4px 8px'}}
-                      aria-label="新分组名称"
-                      value={renameDraft}
-                      autoFocus
-                      onCompositionEnd={() => {
-                        lastCompositionEndRef.current = performance.now();
-                      }}
-                      onChange={e => setRenameDraft(e.target.value)}
-                    />
-                    <button type="submit" className="btn btn-icon" aria-label="保存分组名" disabled={saving}>
-                      <Check size={14} aria-hidden="true" />
-                    </button>
-                    <button type="button" className="btn btn-icon" aria-label="取消重命名" onClick={() => setRenamingGroupId(null)}>
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div className="sidebar-group-row">
-                  <span className="sidebar-group-title">{group.label}</span>
-                  {confirmDeleteGroupId === group.id ? (
-                    <span className="row" style={{gap: 2}}>
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        style={{padding: '2px 6px', minBlockSize: 26, fontSize: 12}}
-                        disabled={saving}
-                        onClick={() => void handleDeleteEmptyGroup(group.id)}
-                      >
-                        删除
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        style={{padding: '2px 6px', minBlockSize: 26, fontSize: 12}}
-                        onClick={() => setConfirmDeleteGroupId(null)}
-                      >
-                        取消
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="group-actions">
-                      <button
-                        type="button"
-                        className="btn btn-icon"
-                        aria-label={`重命名 ${group.title}`}
-                        onClick={() => {
-                          setConfirmDeleteGroupId(null);
-                          setRenamingGroupId(group.id);
-                          setRenameDraft(group.title);
-                        }}
-                      >
-                        <Pencil size={12} aria-hidden="true" />
-                      </button>
-                      {canDeleteGroup ? (
-                        <button
-                          type="button"
-                          className="btn btn-icon btn-danger"
-                          aria-label={`删除空分组 ${group.title}`}
-                          onClick={() => setConfirmDeleteGroupId(group.id)}
-                        >
-                          <Trash2 size={12} aria-hidden="true" />
-                        </button>
-                      ) : null}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {group.pages.length === 0 ? (
-                <div className="tree-empty muted">空</div>
-              ) : (
-                group.pages.map(p => (
-                  <button
-                    key={p.doc}
-                    type="button"
-                    className={`tree-item ${selectedDocId === p.doc ? 'is-selected' : ''}`}
-                    onClick={() => handleSelectDoc(p.doc)}
-                  >
-                    <span className="tree-item-label">{titleByDoc.get(p.doc) ?? p.doc}</span>
-                    {p.source ? <Waves size={13} className="muted" aria-label="水流汇入" /> : null}
-                  </button>
-                ))
-              )}
-            </div>
-          );
-        })}
-      </aside>
+      <DocsSidebar
+        state={state}
+        groups={groups}
+        titleByDoc={titleByDoc}
+        selectedDocId={selectedDocId}
+        saving={saving}
+        onSelectDoc={handleSelectDoc}
+        onCreateDoc={handleCreateDoc}
+        onCreateGroup={handleCreateGroup}
+        onRenameGroup={(groupId, nextTitle) =>
+          runTreeUpdate(
+            renameGroupInTree(state.tree, groupId, nextTitle),
+            `studio: 重命名分组 ${groupId}`,
+            `已重命名为「${nextTitle.trim()}」`,
+            '重命名失败',
+          )
+        }
+        onDeleteEmptyGroup={groupId =>
+          runTreeUpdate(
+            deleteEmptyGroupInTree(state.tree, groupId),
+            `studio: 删除空分组 ${groupId}`,
+            '已删除空分组',
+            '删除分组失败',
+          )
+        }
+      />
 
       <section className="studio-canvas" data-user-dirty={isDirty ? 'true' : undefined}>
         {loadingDoc || !docDetail || !editableDoc ? (
@@ -1043,7 +457,6 @@ export function TreeDocsView({
           </div>
         ) : (
           <>
-            {/* 顶部极简动作栏：此刻没用的（单篇排序/原始文件名）默认隐形 */}
             <div className="editor-bar">
               <div className="row" style={{gap: 4}}>
                 {docLoc && docLoc.totalInGroup > 1 ? (
@@ -1054,7 +467,14 @@ export function TreeDocsView({
                       aria-label="上移"
                       title={docLoc.index <= 0 ? '已是本组第一篇' : '上移一篇'}
                       disabled={saving || docLoc.index <= 0}
-                      onClick={() => void handleReorder(-1)}
+                      onClick={() =>
+                        void runTreeUpdate(
+                          reorderDocInTree(state.tree, docDetail.docId, -1),
+                          `studio: 调整 ${docDetail.docId} 顺序`,
+                          '已上移',
+                          '调序失败',
+                        )
+                      }
                     >
                       <ArrowUp size={14} aria-hidden="true" />
                     </button>
@@ -1064,7 +484,14 @@ export function TreeDocsView({
                       aria-label="下移"
                       title={docLoc.index >= docLoc.totalInGroup - 1 ? '已是本组最后一篇' : '下移一篇'}
                       disabled={saving || docLoc.index >= docLoc.totalInGroup - 1}
-                      onClick={() => void handleReorder(1)}
+                      onClick={() =>
+                        void runTreeUpdate(
+                          reorderDocInTree(state.tree, docDetail.docId, 1),
+                          `studio: 调整 ${docDetail.docId} 顺序`,
+                          '已下移',
+                          '调序失败',
+                        )
+                      }
                     >
                       <ArrowDown size={14} aria-hidden="true" />
                     </button>
@@ -1283,7 +710,6 @@ export function TreeDocsView({
               </div>
             ) : null}
 
-            {/* 一体化写作纸张画布（对齐个人博客 .editor-sheet） */}
             {viewMode === 'split' && !isStreamSourced ? (
               <div className="editor-split">
                 <div className="editor-sheet">
@@ -1303,11 +729,7 @@ export function TreeDocsView({
                   />
                 </div>
                 <div className="editor-sheet" style={{padding: '20px 26px'}}>
-                  <article
-                    className="preview-pane"
-                    aria-label="预览"
-                    dangerouslySetInnerHTML={{__html: previewHtml}}
-                  />
+                  <article className="preview-pane" aria-label="预览" dangerouslySetInnerHTML={{__html: previewHtml}} />
                 </div>
               </div>
             ) : (
@@ -1340,7 +762,16 @@ export function TreeDocsView({
                           aria-label="所属分组"
                           value={docLoc.groupId}
                           disabled={saving}
-                          onChange={e => void handleMoveGroup(e.target.value)}
+                          onChange={e => {
+                            const targetGroupId = e.target.value;
+                            const targetLabel = groups.find(g => g.id === targetGroupId)?.label ?? targetGroupId;
+                            void runTreeUpdate(
+                              moveDocInTree(state.tree, docDetail.docId, targetGroupId),
+                              `studio: 移动 ${docDetail.docId} 至 ${targetGroupId}`,
+                              `已移至 ${targetLabel}`,
+                              '移动失败',
+                            );
+                          }}
                         >
                           {groups.map(g => (
                             <option key={g.id} value={g.id}>
@@ -1350,7 +781,8 @@ export function TreeDocsView({
                         </select>
                       ) : null}
 
-                      {editableDoc.hasFrontmatter && (editableDoc.fields.stage || editableDoc.fields.kind || editableDoc.fields.status) ? (
+                      {editableDoc.hasFrontmatter &&
+                      (editableDoc.fields.stage || editableDoc.fields.kind || editableDoc.fields.status) ? (
                         <>
                           <select
                             className="meta-pill-select"

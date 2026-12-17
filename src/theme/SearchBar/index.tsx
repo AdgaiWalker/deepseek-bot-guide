@@ -8,6 +8,7 @@ import {openPreferences} from '../../components/Preferences';
 import type {SearchRecord} from '../../knowledge/public';
 import {saveSearch, savedSearch, type Locale} from '../../knowledge/records';
 import type {SearchHit, SiteSearch} from '../../knowledge/site-search';
+import {buildRepoIssueUrl, trackSignal} from '../../knowledge/telemetry';
 import styles from './styles.module.css';
 
 type SearchTools = Pick<typeof import('../../knowledge/site-search'), 'matchParts' | 'matchExcerpt'> & {find: SiteSearch};
@@ -43,8 +44,20 @@ export default function SearchBar() {
   const locale = useDocusaurusContext().i18n.currentLocale as Locale;
   const history = useHistory();
   const searchTerm = query.trim();
+  const reportedZeroHits = useRef<Set<string>>(new Set());
   const results = useMemo(() => tools && searchTerm
     ? tools.find(searchTerm).map(hit => renderHit(hit, tools)) : [], [tools, searchTerm]);
+
+  useEffect(() => {
+    if (!tools || searchTerm.length < 2 || results.length > 0) return;
+    const key = `${locale}:${searchTerm.toLowerCase()}`;
+    if (reportedZeroHits.current.has(key)) return;
+    const timer = window.setTimeout(() => {
+      reportedZeroHits.current.add(key);
+      trackSignal({type: 'search_zero_hit', path: window.location.pathname, locale, query: searchTerm});
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [tools, searchTerm, results.length, locale]);
 
   const prepare = useCallback(() => {
     if (tools) return;
@@ -156,7 +169,16 @@ export default function SearchBar() {
           <button type="button" onClick={prepare}>{translate({message: '重试'})}</button>
           <Link to="/start/handbook" onClick={dismiss}>{translate({message: '浏览手册'})}</Link>
         </p> : searchTerm && !results.length && <p className={styles.empty} role="status">
-          {tools ? translate({message: '没有找到「{searchTerm}」'}, {searchTerm}) : translate({message: '正在加载搜索索引…'})}
+          {tools ? <>
+            {translate({message: '没有找到「{searchTerm}」'}, {searchTerm})}{' '}
+            <a
+              href={buildRepoIssueUrl(`[新场景] 希望补充：${searchTerm}`)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {translate({id: 'search.requestTopic', message: '提个新场景 →'})}
+            </a>
+          </> : translate({message: '正在加载搜索索引…'})}
         </p>}
         <div className={styles.footerBar}>
           <div className={styles.hint} aria-hidden="true">

@@ -24,6 +24,7 @@ import {
 } from './auth-html.ts';
 import {GitHubRepoGateway, type RepoGateway} from './github.ts';
 import {sealSession, unsealSession, type StudioSessionPayload} from './session.ts';
+import {createTelemetryStore, readTelemetrySummary, recordTelemetryEvent, validateTelemetryEvent} from './telemetry.ts';
 import {
   appendPageToTreeGroup,
   buildConfluenceRefs,
@@ -84,6 +85,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     ? (input, init) => options.fetchImpl!(input, init)
     : (input, init) => fetch(input, init);
   const memoryHandshakes = new Map<string, {token: string; expiresAt: number}>();
+  const memoryTelemetry = new Map<string, string>();
   let memoryAccessPolicy: StudioAccessPolicy = {...DEFAULT_ACCESS_POLICY};
 
   const readAccessPolicy = async (env: WorkerEnv): Promise<StudioAccessPolicy> => {
@@ -168,8 +170,14 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
   app.use('/api/*', async (c, next) => {
     const started = performance.now();
     const env = resolveEnv(c.env, options?.envOverride);
+    const isPublicTelemetry = c.req.path === '/api/telemetry';
+    const publicSiteOrigin = env.STUDIO_ORIGIN.replace('//studio.', '//');
     const middleware = cors({
-      origin: origin => (origin === env.STUDIO_ORIGIN ? origin : env.STUDIO_ORIGIN),
+      origin: origin => {
+        if (origin === env.STUDIO_ORIGIN) return origin;
+        if (isPublicTelemetry && origin === publicSiteOrigin) return origin;
+        return env.STUDIO_ORIGIN;
+      },
       allowMethods: ['GET', 'POST', 'OPTIONS'],
       allowHeaders: ['Authorization', 'Content-Type'],
       maxAge: 600,
@@ -773,6 +781,29 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       message: `studio: 上传图片 ${fileName}`,
     });
     return c.json({...res, path: repoPath, url: `/img/uploads/${ym}/${fileName}`});
+  });
+
+  // 10. POST /api/telemetry (public anonymous reader signals, zero cookies/PII)
+  app.post('/api/telemetry', async c => {
+    const body = await c.req.json().catch(() => null);
+    const event = validateTelemetryEvent(body);
+    if (!event) {
+      return c.json({code: 'invalid-telemetry', message: '无效的事件负载'}, 400);
+    }
+    const env = resolveEnv(c.env, options?.envOverride);
+    const store = createTelemetryStore(env.AUTH_HANDSHAKES, memoryTelemetry);
+    await recordTelemetryEvent(store, event);
+    return c.json({ok: true}, 202);
+  });
+
+  // 11. GET /api/telemetry/summary (authenticated Studio view)
+  app.get('/api/telemetry/summary', async c => {
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
+    const env = resolveEnv(c.env, options?.envOverride);
+    const days = Number(c.req.query('days') ?? '14');
+    const store = createTelemetryStore(env.AUTH_HANDSHAKES, memoryTelemetry);
+    return c.json(await readTelemetrySummary(store, days));
   });
 
   return app;

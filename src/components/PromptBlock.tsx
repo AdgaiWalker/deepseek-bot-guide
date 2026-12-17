@@ -1,6 +1,7 @@
 import {useRef, type MouseEvent} from 'react';
 import {translate} from '@docusaurus/Translate';
 import {Check, Copy} from 'lucide-react';
+import {trackSignal} from '../knowledge/telemetry';
 import {CopyFallback, useCopy} from './useCopy';
 import styles from './taskTools.module.css';
 
@@ -15,6 +16,9 @@ export default function PromptBlock({text, title}: {text: string; title?: string
   function handleCopy(event: MouseEvent<HTMLButtonElement>) {
     announceCount.current += 1;
     state.copy(event);
+    if (typeof window !== 'undefined') {
+      trackSignal({type: 'copy_prompt', path: window.location.pathname, label: heading});
+    }
   }
 
   // Toggle trailing no-break space so VoiceOver re-announces repeated copies.

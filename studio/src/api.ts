@@ -114,6 +114,21 @@ export interface MutateResponse {
   compiled?: {title: string; warnings: string[]; stats: Record<string, number>};
 }
 
+export interface TelemetrySummary {
+  days: number;
+  totals: {
+    page_view: number;
+    copy_prompt: number;
+    search_zero_hit: number;
+    helpful: number;
+    broken: number;
+  };
+  topPages: Array<{key: string; count: number}>;
+  topPrompts: Array<{key: string; count: number}>;
+  topZeroHits: Array<{key: string; count: number}>;
+  pageFeedback: Array<{path: string; helpful: number; broken: number}>;
+}
+
 export class StudioApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -191,6 +206,8 @@ export const studioApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getTelemetrySummary: (days = 14) =>
+    apiFetch<TelemetrySummary>(`/api/telemetry/summary?days=${encodeURIComponent(String(days))}`),
 };
 
 const localUploadedImagePreview = new Map<string, string>();

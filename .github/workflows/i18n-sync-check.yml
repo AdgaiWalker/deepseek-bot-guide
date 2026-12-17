@@ -1,0 +1,96 @@
+name: Track i18n Sync
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: track-i18n-sync
+  cancel-in-progress: true
+
+jobs:
+  check-i18n:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Detect i18n drift and update tracking issue
+        uses: actions/github-script@v7
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        with:
+          script: |
+            const {execFileSync} = require('node:child_process');
+            const before = process.env.BEFORE_SHA || '';
+            const args = ['scripts/check-i18n-sync.mjs', '--json'];
+            if (before && !/^0+$/.test(before)) args.push('--changed-from', before);
+            const report = JSON.parse(execFileSync('node', args, {encoding: 'utf8'}));
+
+            const needsAction =
+              report.missing.length > 0 ||
+              report.orphans.length > 0 ||
+              report.changedSourceDocs.length > 0;
+            if (!needsAction) {
+              core.info('All locales are in sync with docs/.');
+              return;
+            }
+
+            const title = '[i18n] 主文档更新待同步清单';
+            const lines = [
+              `由 \`${context.sha.slice(0, 7)}\` 自动生成（不阻塞主站发布，按需批量同步即可）：`,
+              '',
+            ];
+            if (report.changedSourceDocs.length > 0) {
+              lines.push('### 本次变更的主文档（zh-Hans）');
+              for (const src of report.changedSourceDocs) lines.push(`- \`${src}\``);
+              lines.push('');
+            }
+            if (report.missing.length > 0) {
+              lines.push(`### 缺失译文（${report.missing.length}）`);
+              for (const item of report.missing) lines.push(`- [ ] \`${item.path}\``);
+              lines.push('');
+            }
+            if (report.orphans.length > 0) {
+              lines.push(`### 孤立译文（主文档已删，建议清理：${report.orphans.length}）`);
+              for (const item of report.orphans) lines.push(`- [ ] \`${item.path}\``);
+              lines.push('');
+            }
+            const body = lines.join('\n');
+
+            const {data: openIssues} = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50,
+            });
+            const existing = openIssues.find(issue => issue.title === title);
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              });
+              core.info(`Updated tracking issue #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              });
+              core.info(`Created tracking issue #${created.data.number}`);
+            }

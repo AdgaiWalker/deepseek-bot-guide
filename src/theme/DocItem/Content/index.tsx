@@ -3,11 +3,16 @@ import {translate} from '@docusaurus/Translate';
 import {useDoc} from '@docusaurus/plugin-content-docs/client';
 import DocContent from '@theme-original/DocItem/Content';
 import type {Props} from '@theme/DocItem/Content';
+import DocFeedbackBar from '../../../components/DocFeedbackBar';
 import {continueAt, readingPoint, takeResume} from '../../../knowledge/reading';
 import {observe, setRecord} from '../../../knowledge/records';
+import {trackSignal} from '../../../knowledge/telemetry';
 
 export default function Article(props: Props) {
-  const doc = useDoc().metadata.id;
+  const {id: doc, title} = useDoc().metadata;
+  useEffect(() => {
+    trackSignal({type: 'page_view', path: window.location.pathname});
+  }, [doc]);
   useEffect(() => {
     const position = takeResume(doc);
     const frame = position ? requestAnimationFrame(() => continueAt(position)) : 0;
@@ -47,6 +52,7 @@ export default function Article(props: Props) {
   return (
     <>
       <DocContent {...props} />
+      <DocFeedbackBar docId={doc} title={title} />
       <aside className="doc-license" aria-label={translate({id: 'doc.license.aria', message: '版权与授权声明'})}>
         <p>
           {translate({id: 'doc.license.prefix', message: '本作品采用 '})}

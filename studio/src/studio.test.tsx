@@ -24,6 +24,7 @@ import {
   updateDocumentTitle,
   updateFrontmatterFields,
 } from './lib/milkdown-markdown.ts';
+import {DeploysView} from './views/DeploysView.tsx';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
 import {StreamsInboxView} from './views/StreamsInboxView.tsx';
 import {previewMarked, TreeDocsView} from './views/TreeDocsView.tsx';
@@ -651,5 +652,24 @@ describe('Goodloop Studio 交互墓碑防回退守卫 (TB-02 / TB-03 / TB-04)', 
 
     getDocSpy.mockRestore();
     scanSpy.mockRestore();
+  });
+
+  it('DeploysView 展示近 14 天匿名读者信号、零命中选题雷达与待排查页面', async () => {
+    const spy = vi.spyOn(studioApi, 'getTelemetrySummary').mockResolvedValue({
+      days: 14,
+      totals: {page_view: 42, copy_prompt: 9, search_zero_hit: 3, helpful: 4, broken: 1},
+      topPages: [{key: '/start/handbook', count: 30}],
+      topPrompts: [{key: '/start/handbook · 首课派单模板', count: 9}],
+      topZeroHits: [{key: 'mcp 部署', count: 3}],
+      pageFeedback: [{path: '/start/tools', helpful: 4, broken: 1}],
+    });
+
+    render(<DeploysView state={MOCK_STATE} />);
+    await waitFor(() => {
+      expect(screen.getByText(/访问 42 · 复制 Prompt 9 · 零命中搜索 3 · 有用率 80%/)).toBeTruthy();
+      expect(screen.getByText(/mcp 部署 · 3/)).toBeTruthy();
+      expect(screen.getByText('/start/tools · 跑不通 1 / 有用 4')).toBeTruthy();
+    });
+    spy.mockRestore();
   });
 });

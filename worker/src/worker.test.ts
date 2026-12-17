@@ -897,3 +897,65 @@ test('worker: L2 KV 跨实例不可变快照缓存命中时零 tree/blob 上游�
   assert.equal(treeOrBlobCalls, 0, '冷实例命中 L2 KV 时不得发 tree/blob 请求');
   assert.equal(totalCalls, 2, '仅发 ref HEAD + actions runs 2 次请求');
 });
+
+test('worker: POST /api/telemetry 匿名采集与 GET /api/telemetry/summary 鉴权汇总', async () => {
+  const app = createStudioApp({
+    envOverride: {
+      SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+      GITHUB_REPO_OWNER: 'AdgaiWalker',
+      GITHUB_REPO_NAME: 'deepseek-bot-guide',
+      STUDIO_ORIGIN: 'https://studio.goodloop.si',
+    },
+  });
+
+  // 1. 无效负载返回 400，且允许主站跨域回传
+  const bad = await app.request('/api/telemetry', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', Origin: 'https://goodloop.si'},
+    body: JSON.stringify({type: 'search_zero_hit', path: '/start/handbook', query: 'a'}),
+  });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.headers.get('Access-Control-Allow-Origin'), 'https://goodloop.si');
+
+  // 2. 合法事件均返回 202
+  for (const payload of [
+    {type: 'page_view', path: '/start/handbook', locale: 'zh-Hans'},
+    {type: 'copy_prompt', path: '/start/handbook', locale: 'zh-Hans', label: '首课派单模板'},
+    {type: 'search_zero_hit', path: '/start/handbook', locale: 'zh-Hans', query: 'MCP 部署'},
+    {type: 'doc_feedback', path: '/start/tools', locale: 'zh-Hans', label: 'helpful'},
+    {type: 'doc_feedback', path: '/start/tools', locale: 'zh-Hans', label: 'broken'},
+  ]) {
+    const res = await app.request('/api/telemetry', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Origin: 'https://goodloop.si'},
+      body: JSON.stringify(payload),
+    });
+    assert.equal(res.status, 202);
+  }
+
+  // 3. 汇总接口未登录返回 401
+  const unauth = await app.request('/api/telemetry/summary?days=7');
+  assert.equal(unauth.status, 401);
+
+  // 4. 站长鉴权读取汇总准确
+  const token = await sealSession(
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 'gho_test', canPush: true},
+    'test-session-secret-0123456789abcdef',
+  );
+  const summaryRes = await app.request('/api/telemetry/summary?days=7', {
+    headers: {Authorization: `Bearer ${token}`},
+  });
+  assert.equal(summaryRes.status, 200);
+  const summary = (await summaryRes.json()) as {
+    days: number;
+    totals: {page_view: number; copy_prompt: number; search_zero_hit: number; helpful: number; broken: number};
+    topPrompts: Array<{key: string; count: number}>;
+    topZeroHits: Array<{key: string; count: number}>;
+    pageFeedback: Array<{path: string; helpful: number; broken: number}>;
+  };
+  assert.equal(summary.days, 7);
+  assert.deepEqual(summary.totals, {page_view: 1, copy_prompt: 1, search_zero_hit: 1, helpful: 1, broken: 1});
+  assert.equal(summary.topPrompts[0]?.key, '/start/handbook · 首课派单模板');
+  assert.equal(summary.topZeroHits[0]?.key, 'mcp 部署');
+  assert.deepEqual(summary.pageFeedback[0], {path: '/start/tools', helpful: 1, broken: 1});
+});

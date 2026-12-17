@@ -19,7 +19,8 @@
     "test:writing": "node tests/writing.mjs",
     "verify": "pnpm --filter . run --parallel '/^(typecheck|test|build)$/' && pnpm prove && pnpm --filter '!deepseek-bot-guide' run '/^(typecheck|test|build)$/' && pnpm verify:site",
     "verify:site": "node scripts/verify-site.mjs",
-    "river:check": "node scripts/river-check.mts"
+    "river:check": "node scripts/river-check.mts",
+    "check:i18n": "node scripts/check-i18n-sync.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

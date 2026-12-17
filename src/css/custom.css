@@ -189,7 +189,8 @@ body:has(dialog[open]) {overflow: hidden;}
   font-size: 0.875rem;
   color: var(--gl-muted);
 }
-.doc-feedback__left {
+.doc-feedback__left,
+.doc-feedback__right {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

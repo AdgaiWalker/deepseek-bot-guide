@@ -1,6 +1,7 @@
 import {useState} from 'react';
+import Link from '@docusaurus/Link';
 import {translate} from '@docusaurus/Translate';
-import {Check, MessageSquarePlus, ThumbsDown, ThumbsUp} from 'lucide-react';
+import {Check, MessageSquarePlus, ThumbsDown, ThumbsUp, Users} from 'lucide-react';
 import {buildRepoIssueUrl, trackSignal} from '../knowledge/telemetry';
 
 function issueHref(kind: 'broken' | 'request', docId: string, title: string): string {
@@ -73,15 +74,21 @@ export default function DocFeedbackBar({docId, title}: {docId: string; title: st
         )}
       </div>
 
-      <a
-        className="doc-feedback__cta"
-        href={issueHref('request', docId, title)}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <MessageSquarePlus size={14} aria-hidden="true" />
-        {translate({id: 'doc.feedback.request', message: '提新场景 / 共创'})}
-      </a>
+      <div className="doc-feedback__right">
+        <a
+          className="doc-feedback__cta"
+          href={issueHref('request', docId, title)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <MessageSquarePlus size={14} aria-hidden="true" />
+          {translate({id: 'doc.feedback.request', message: '提新场景 / 共创'})}
+        </a>
+        <Link className="doc-feedback__cta" to="/about">
+          <Users size={14} aria-hidden="true" />
+          {translate({id: 'doc.feedback.community', message: '加入探索群'})}
+        </Link>
+      </div>
     </aside>
   );
 }

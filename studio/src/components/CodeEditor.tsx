@@ -1,21 +1,26 @@
 import {useEffect, useRef} from 'react';
+import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
 import {EditorState} from '@codemirror/state';
-import {EditorView, lineNumbers} from '@codemirror/view';
+import {EditorView, keymap, lineNumbers} from '@codemirror/view';
 import {markdown} from '@codemirror/lang-markdown';
 
 export function CodeEditor({
   value,
   readOnly = false,
   onChange,
+  onSave,
 }: {
   value: string;
   readOnly?: boolean;
   onChange?: (next: string) => void;
+  onSave?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -23,6 +28,19 @@ export function CodeEditor({
       doc: value,
       extensions: [
         lineNumbers(),
+        history(),
+        keymap.of([
+          {
+            key: 'Mod-s',
+            run: () => {
+              onSaveRef.current?.();
+              return true;
+            },
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+          indentWithTab,
+        ]),
         markdown(),
         EditorView.lineWrapping,
         EditorState.readOnly.of(readOnly),

@@ -946,6 +946,90 @@ body {
   }
 }
 
+/* ==========================================================================
+   Frontmatter Bar & Milkdown Crepe Canvas
+   ========================================================================== */
+.frontmatter-bar {
+  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  border-radius: var(--ux-radius-outer);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.frontmatter-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.frontmatter-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.frontmatter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 12px;
+  padding: 10px 12px 12px;
+  border-top: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  background: color-mix(in srgb, var(--surface-hover) 55%, var(--bg));
+}
+
+.frontmatter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.milkdown-host {
+  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  border-radius: var(--ux-radius-outer);
+  background: var(--bg);
+  min-height: 440px;
+  padding: 8px 4px;
+}
+
+.milkdown-host .milkdown {
+  --crepe-color-background: var(--bg);
+  --crepe-color-on-background: var(--ink);
+  --crepe-color-surface: var(--surface-hover);
+  --crepe-color-on-surface: var(--ink);
+  --crepe-color-primary: var(--accent);
+  --crepe-font-default: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  --crepe-font-code: var(--mono);
+  background: transparent;
+}
+
+.milkdown-host .milkdown .ProseMirror {
+  min-height: 400px;
+  padding: 20px 36px 40px;
+  font-size: 15px;
+  line-height: 1.75;
+  outline: none;
+}
+
+.mdx-hint-bar {
+  padding: 7px 12px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 900px) {
+  .milkdown-host .milkdown .ProseMirror {
+    padding: 16px 16px 32px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --ux-dur-fast: 0ms;

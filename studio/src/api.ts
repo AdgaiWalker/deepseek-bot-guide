@@ -114,6 +114,20 @@ export interface MutateResponse {
   compiled?: {title: string; warnings: string[]; stats: Record<string, number>};
 }
 
+export class StudioApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly headSha?: string;
+
+  constructor(message: string, opts: {status: number; code?: string; headSha?: string}) {
+    super(message);
+    this.name = 'StudioApiError';
+    this.status = opts.status;
+    this.code = opts.code;
+    this.headSha = opts.headSha;
+  }
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getStoredSessionToken();
   const base = resolveApiBase();
@@ -126,9 +140,13 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as {message?: string; code?: string};
+  const data = (await res.json().catch(() => ({}))) as {message?: string; code?: string; headSha?: string};
   if (!res.ok) {
-    throw new Error(data.message || data.code || `HTTP ${res.status}`);
+    throw new StudioApiError(data.message || data.code || `HTTP ${res.status}`, {
+      status: res.status,
+      code: data.code,
+      headSha: data.headSha,
+    });
   }
   return data as T;
 }

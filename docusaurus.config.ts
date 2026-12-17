@@ -1,3 +1,4 @@
+import remarkBreaks from 'remark-breaks';
 import {docBase, firstLesson} from './src/handbook-navigation.ts';
 import scenePreload from './plugins/scene-preload.ts';
 import {languages, localeConfigs} from './src/domain/languages.ts';
@@ -42,6 +43,7 @@ const config: Config = {
           routeBasePath: docBase,
           sidebarPath: './sidebars.ts',
           sidebarCollapsed: false,
+          remarkPlugins: [remarkBreaks],
         },
         blog: false,
         theme: {customCss: './src/css/custom.css'},

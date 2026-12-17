@@ -1,10 +1,28 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {RIVER_EMBED_PROTOCOL_VERSION} from '@stream-river/core';
+
+vi.mock('./components/MilkdownEditor.tsx', () => ({
+  default: ({value, onChange, ariaLabel}: {value: string; onChange: (v: string) => void; ariaLabel?: string}) => (
+    <textarea
+      data-testid="milkdown-editor"
+      aria-label={ariaLabel ?? '文档正文'}
+      value={value}
+      onChange={e => onChange(e.target.value)}
+    />
+  ),
+}));
+
 import {App} from './App.tsx';
 import {buildDocTemplate, defaultTemplateForGroup} from './doc-templates.ts';
+import {
+  joinFrontmatter,
+  normalizeMilkdownMarkdown,
+  splitFrontmatter,
+  updateFrontmatterFields,
+} from './lib/milkdown-markdown.ts';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
-import {TreeDocsView} from './views/TreeDocsView.tsx';
+import {previewMarked, TreeDocsView} from './views/TreeDocsView.tsx';
 import {
   canLeaveGroup,
   deleteEmptyGroupInTree,
@@ -355,6 +373,7 @@ describe('Goodloop Studio prompt-page templates & preview', () => {
         expect.objectContaining({
           confirm: true,
           action: 'create_doc',
+          baseSha: MOCK_STATE.headSha,
           docId: 'new-prompt-page',
           title: '新提示词页',
           content: expect.stringContaining('stage: give'),
@@ -366,5 +385,66 @@ describe('Goodloop Studio prompt-page templates & preview', () => {
 
     getDocSpy.mockRestore();
     mutateSpy.mockRestore();
+  });
+});
+
+describe('Goodloop Studio Milkdown 往返护栏、单回车换行与切换防丢稿', () => {
+  it('normalizeMilkdownMarkdown 还原任务清单与裸 URL 转义，并豁免 prompt 围栏代码块', () => {
+    const raw = [
+      '- \\[ \\] 待办一项',
+      '- \\[x\\] 已完成',
+      '访问 https\\://goodloop.si/start/handbook 查看',
+      '```prompt title="复制到任意 AI 对话框"',
+      '- \\[ \\] 代码块内原样保留',
+      '```',
+    ].join('\n');
+    const cleaned = normalizeMilkdownMarkdown(raw);
+    expect(cleaned).toContain('- [ ] 待办一项');
+    expect(cleaned).toContain('- [x] 已完成');
+    expect(cleaned).toContain('https://goodloop.si/start/handbook');
+    expect(cleaned).toContain('- \\[ \\] 代码块内原样保留');
+  });
+
+  it('splitFrontmatter / updateFrontmatterFields / joinFrontmatter 保留未知字段并转义含冒号标题', () => {
+    const raw = '---\ntitle: 旧标题\nhide_title: true\nstage: give\n---\n\n# 正文\n';
+    const updated = updateFrontmatterFields(raw, {title: '新标题: 含冒号', status: 'verified'});
+    expect(updated).toContain('hide_title: true');
+    expect(updated).toContain('title: "新标题: 含冒号"');
+    expect(updated).toContain('status: verified');
+    const {frontmatterBlock, body} = splitFrontmatter(updated);
+    expect(joinFrontmatter(frontmatterBlock, `${body}第二行`)).toContain('第二行');
+  });
+
+  it('预览区开启 breaks: true，单回车渲染为 <br>', () => {
+    const html = previewMarked.parse('第一行\n第二行', {async: false}) as string;
+    expect(html).toContain('<br>');
+  });
+
+  it('未保存修改切换文档时弹出防丢稿确认条', async () => {
+    const getDocSpy = vi.spyOn(studioApi, 'getDoc').mockImplementation(async docId => ({
+      docId,
+      ext: '.md',
+      raw: `---\ntitle: ${docId}\n---\n\n正文内容\n`,
+      sha: 'sha-1',
+      source: null,
+      sourcePublic: true,
+      hasMdxComponents: false,
+      protectedAnchors: [],
+    }));
+
+    render(<TreeDocsView state={MOCK_STATE} onReload={vi.fn(async () => {})} onStatus={vi.fn()} />);
+
+    const editor = await screen.findByTestId('milkdown-editor');
+    fireEvent.change(editor, {target: {value: '正文内容（已修改）'}});
+
+    fireEvent.click(screen.getByRole('button', {name: '安装'}));
+    await waitFor(() => {
+      expect(screen.getByTestId('unsaved-switch-guard')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', {name: '继续编辑'}));
+    expect(screen.queryByTestId('unsaved-switch-guard')).toBeNull();
+
+    getDocSpy.mockRestore();
   });
 });

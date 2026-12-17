@@ -65,6 +65,36 @@ export class LocalSandboxRepoGateway implements RepoGateway {
       });
     }
 
+    const i18nDocPaths: Record<string, string[]> = {};
+    try {
+      const locales = await readdir(join(this.repoDir, 'i18n'), {withFileTypes: true});
+      const walkLocaleDocs = async (locale: string, relDir: string) => {
+        const baseRel = `i18n/${locale}/docusaurus-plugin-content-docs/current`;
+        const fullDir = relDir ? join(this.repoDir, baseRel, relDir) : join(this.repoDir, baseRel);
+        let items;
+        try {
+          items = await readdir(fullDir, {withFileTypes: true});
+        } catch {
+          return;
+        }
+        for (const item of items) {
+          const nextRel = relDir ? `${relDir}/${item.name}` : item.name;
+          if (item.isDirectory()) {
+            await walkLocaleDocs(locale, nextRel);
+          } else if (item.isFile() && (item.name.endsWith('.md') || item.name.endsWith('.mdx'))) {
+            const ext = item.name.endsWith('.mdx') ? '.mdx' : '.md';
+            const docId = nextRel.slice(0, -ext.length);
+            (i18nDocPaths[docId] ??= []).push(`${baseRel}/${nextRel}`);
+          }
+        }
+      };
+      for (const loc of locales) {
+        if (loc.isDirectory()) await walkLocaleDocs(loc.name, '');
+      }
+    } catch {
+      // i18n directory is optional
+    }
+
     const logLine = await git(this.repoDir, ['log', '-n', '5', '--format=%H|%s|%cI']);
     const recentRuns = logLine
       .split('\n')
@@ -81,7 +111,7 @@ export class LocalSandboxRepoGateway implements RepoGateway {
         };
       });
 
-    return {headSha, tree, streams, docs, recentRuns};
+    return {headSha, tree, streams, docs, i18nDocPaths, recentRuns};
   }
 
   async getDoc(_token: string, docId: string): Promise<RepoDocDetail | null> {

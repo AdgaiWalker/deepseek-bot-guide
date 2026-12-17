@@ -11,10 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.8.0",
     "@codemirror/lang-markdown": "^6.3.2",
     "@codemirror/language": "^6.11.0",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.36.5",
+    "@milkdown/crepe": "7.23.1",
+    "@milkdown/kit": "7.23.1",
     "@stream-river/core": "workspace:*",
     "dompurify": "^3.2.5",
     "lucide-react": "1.87.0",

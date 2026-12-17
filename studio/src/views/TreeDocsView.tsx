@@ -1,4 +1,4 @@
-import {useEffect, useId, useMemo, useRef, useState} from 'react';
+import {lazy, Suspense, useEffect, useId, useMemo, useRef, useState} from 'react';
 import DOMPurify from 'dompurify';
 import {Marked} from 'marked';
 import {checkProtectedAnchors, stripSafeYamlFrontmatter, validateMdxSyntax} from '@stream-river/core';
@@ -7,11 +7,13 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Code2,
   Columns2,
   ExternalLink,
   Eye,
   FilePlus,
   FolderPlus,
+  Info,
   Lock,
   Pencil,
   PenLine,
@@ -22,14 +24,16 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import {studioApi, type StudioDocDetail, type StudioRepoState} from '../api.ts';
+import {StudioApiError, studioApi, type StudioDocDetail, type StudioRepoState} from '../api.ts';
 import {CodeEditor} from '../components/CodeEditor.tsx';
+import {FrontmatterBar} from '../components/FrontmatterBar.tsx';
 import {
   buildDocTemplate,
   defaultTemplateForGroup,
   DOC_TEMPLATES,
   type DocTemplateId,
 } from '../doc-templates.ts';
+import {joinFrontmatter, splitFrontmatter} from '../lib/milkdown-markdown.ts';
 import {
   canLeaveGroup,
   deleteEmptyGroupInTree,
@@ -40,9 +44,11 @@ import {
   reorderDocInTree,
 } from '../tree-ops.ts';
 
+const LazyMilkdownEditor = lazy(() => import('../components/MilkdownEditor.tsx'));
+
 export {listEditableGroups};
 
-type ViewMode = 'edit' | 'preview' | 'split';
+type ViewMode = 'wysiwyg' | 'source' | 'preview' | 'split';
 type CreatorMode = null | 'doc' | 'group';
 
 const PREVIEW_STAGE_LABELS: Record<string, string> = {
@@ -67,7 +73,7 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-const previewMarked = new Marked({gfm: true});
+export const previewMarked = new Marked({gfm: true, breaks: true});
 previewMarked.use({
   renderer: {
     code({text, lang}) {
@@ -120,9 +126,10 @@ export function TreeDocsView({
   const titleByDoc = useMemo(() => new Map(state.docs.map(d => [d.docId, d.title])), [state.docs]);
 
   const [selectedDocId, setSelectedDocId] = useState<string>(() => groups[0]?.pages[0]?.doc ?? '');
+  const [pendingDocId, setPendingDocId] = useState<string | null>(null);
   const [docDetail, setDocDetail] = useState<StudioDocDetail | null>(null);
   const [draftText, setDraftText] = useState('');
-  const [viewMode, setViewMode] = useState<ViewMode>('edit');
+  const [viewMode, setViewMode] = useState<ViewMode>('wysiwyg');
   const [loadingDoc, setLoadingDoc] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -172,13 +179,20 @@ export function TreeDocsView({
     let active = true;
     setLoadingDoc(true);
     setConfirmRemove(false);
+    setPendingDocId(null);
     studioApi
       .getDoc(selectedDocId)
       .then(detail => {
         if (!active) return;
         setDocDetail(detail);
         setDraftText(detail.raw);
-        setViewMode(detail.source ? 'preview' : 'edit');
+        if (detail.source) {
+          setViewMode('preview');
+        } else if (detail.ext === '.mdx') {
+          setViewMode('source');
+        } else {
+          setViewMode('wysiwyg');
+        }
       })
       .catch(err => {
         if (active) onStatus({tone: 'err', text: err instanceof Error ? err.message : '加载失败'});
@@ -195,9 +209,12 @@ export function TreeDocsView({
   const docCanLeave = canLeaveGroup(docLoc);
   const isDirty = Boolean(docDetail && !docDetail.source && draftText !== docDetail.raw);
   const isStreamSourced = Boolean(docDetail?.source);
+  const isMdxDoc = docDetail?.ext === '.mdx';
   const canDeleteNative = Boolean(
     docDetail && !isStreamSourced && docDetail.protectedAnchors.length === 0 && docCanLeave,
   );
+
+  const splitDoc = useMemo(() => splitFrontmatter(draftText), [draftText]);
 
   const mdxCheck = useMemo(() => {
     if (!docDetail || docDetail.ext !== '.mdx') return {ok: true, errors: []};
@@ -267,8 +284,28 @@ export function TreeDocsView({
     setTemplateTouched(false);
   };
 
-  const handleSave = async () => {
-    if (!docDetail || isStreamSourced || !mdxCheck.ok || !anchorCheck.ok) return;
+  const handleSelectDoc = (nextDocId: string) => {
+    if (nextDocId === selectedDocId) return;
+    if (isDirty) {
+      setPendingDocId(nextDocId);
+      return;
+    }
+    setSelectedDocId(nextDocId);
+  };
+
+  const reportMutateError = (err: unknown, fallback: string) => {
+    if (err instanceof StudioApiError && err.status === 409 && err.code === 'sha-conflict') {
+      onStatus({
+        tone: 'err',
+        text: '远端仓库已有新提交，为避免覆盖最新内容已拦截操作（当前草稿已保留，请先点击顶部刷新后再保存）。',
+      });
+      return;
+    }
+    onStatus({tone: 'err', text: err instanceof Error ? err.message : fallback});
+  };
+
+  const handleSave = async (): Promise<boolean> => {
+    if (!docDetail || isStreamSourced || !mdxCheck.ok || !anchorCheck.ok || saving) return false;
     setSaving(true);
     try {
       const res = await studioApi.mutate({
@@ -276,6 +313,7 @@ export function TreeDocsView({
         action: 'save_doc',
         docId: docDetail.docId,
         ext: docDetail.ext,
+        baseSha: state.headSha,
         content: draftText,
       });
       setDocDetail({...docDetail, raw: draftText});
@@ -287,8 +325,10 @@ export function TreeDocsView({
             : `已保存 ${docDetail.docId}${docDetail.ext}（${res.commitSha?.slice(0, 7)}）`,
       });
       await onReload();
+      return true;
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '保存失败'});
+      reportMutateError(err, '保存失败');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -303,13 +343,14 @@ export function TreeDocsView({
       await studioApi.mutate({
         confirm: true,
         action: 'update_tree',
+        baseSha: state.headSha,
         tree: nextTree,
         message: `studio: 调整 ${docDetail.docId} 顺序`,
       });
       await onReload();
       onStatus({tone: 'ok', text: delta < 0 ? '已上移' : '已下移'});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '调序失败'});
+      reportMutateError(err, '调序失败');
     } finally {
       setSaving(false);
     }
@@ -325,13 +366,14 @@ export function TreeDocsView({
       await studioApi.mutate({
         confirm: true,
         action: 'update_tree',
+        baseSha: state.headSha,
         tree: nextTree,
         message: `studio: 移动 ${docDetail.docId} 至 ${targetGroupId}`,
       });
       await onReload();
       onStatus({tone: 'ok', text: `已移至 ${targetLabel}`});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '移动失败'});
+      reportMutateError(err, '移动失败');
     } finally {
       setSaving(false);
     }
@@ -349,6 +391,7 @@ export function TreeDocsView({
       await studioApi.mutate({
         confirm: true,
         action: 'update_tree',
+        baseSha: state.headSha,
         tree: nextTree,
         message: `studio: 重命名分组 ${groupId}`,
       });
@@ -356,7 +399,7 @@ export function TreeDocsView({
       await onReload();
       onStatus({tone: 'ok', text: `已重命名为「${renameDraft.trim()}」`});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '重命名失败'});
+      reportMutateError(err, '重命名失败');
     } finally {
       setSaving(false);
     }
@@ -370,6 +413,7 @@ export function TreeDocsView({
       await studioApi.mutate({
         confirm: true,
         action: 'update_tree',
+        baseSha: state.headSha,
         tree: nextTree,
         message: `studio: 删除空分组 ${groupId}`,
       });
@@ -377,7 +421,7 @@ export function TreeDocsView({
       await onReload();
       onStatus({tone: 'ok', text: '已删除空分组'});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '删除分组失败'});
+      reportMutateError(err, '删除分组失败');
     } finally {
       setSaving(false);
     }
@@ -386,7 +430,11 @@ export function TreeDocsView({
   const handleCreateDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = newDocTitle.trim();
-    const slug = newDocSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    const slug = newDocSlug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
     if (!title) {
       setInvalidField('title');
       setFormError('请输入页面标题');
@@ -395,7 +443,7 @@ export function TreeDocsView({
     }
     if (!slug) {
       setInvalidField('slug');
-      setFormError('请输入英文 slug');
+      setFormError('请输入合法英文 slug（字母、数字与连字符）');
       slugInputRef.current?.focus();
       return;
     }
@@ -407,6 +455,7 @@ export function TreeDocsView({
       await studioApi.mutate({
         confirm: true,
         action: 'create_doc',
+        baseSha: state.headSha,
         docId: slug,
         title,
         groupId: targetGroup,
@@ -443,7 +492,13 @@ export function TreeDocsView({
     setInvalidField(null);
     setSaving(true);
     try {
-      await studioApi.mutate({confirm: true, action: 'update_tree', tree: nextTree, message: `studio: 新建分组 ${title}`});
+      await studioApi.mutate({
+        confirm: true,
+        action: 'update_tree',
+        baseSha: state.headSha,
+        tree: nextTree,
+        message: `studio: 新建分组 ${title}`,
+      });
       setNewGroupName('');
       closeCreator();
       await onReload();
@@ -458,14 +513,20 @@ export function TreeDocsView({
   const handleRemoveDoc = async (docId: string) => {
     setSaving(true);
     try {
-      await studioApi.mutate({confirm: true, action: 'delete_doc', docId, deleteFile: true});
+      await studioApi.mutate({
+        confirm: true,
+        action: 'delete_doc',
+        baseSha: state.headSha,
+        docId,
+        deleteFile: true,
+      });
       setConfirmRemove(false);
       await onReload();
       const fallbackDoc = groups.flatMap(g => g.pages).find(p => p.doc !== docId)?.doc ?? '';
       setSelectedDocId(fallbackDoc);
       onStatus({tone: 'ok', text: `已删除 ${docId}`});
     } catch (err) {
-      onStatus({tone: 'err', text: err instanceof Error ? err.message : '删除失败'});
+      reportMutateError(err, '删除失败');
     } finally {
       setSaving(false);
     }
@@ -770,7 +831,7 @@ export function TreeDocsView({
                     key={p.doc}
                     type="button"
                     className={`tree-item ${selectedDocId === p.doc ? 'is-selected' : ''}`}
-                    onClick={() => setSelectedDocId(p.doc)}
+                    onClick={() => handleSelectDoc(p.doc)}
                   >
                     <span className="tree-item-label">{titleByDoc.get(p.doc) ?? p.doc}</span>
                     {p.source ? <Waves size={13} className="muted" aria-label="水流汇入" /> : null}
@@ -802,6 +863,7 @@ export function TreeDocsView({
                       aria-label="所属分组"
                       value={docLoc.groupId}
                       disabled={saving || !docCanLeave}
+                      title={!docCanLeave ? '顶层栏目至少需保留 1 篇文档，无法移出' : '调整所属分组'}
                       onChange={e => void handleMoveGroup(e.target.value)}
                     >
                       {groups.map(g => (
@@ -814,6 +876,7 @@ export function TreeDocsView({
                       type="button"
                       className="btn btn-icon ux-btn-squish"
                       aria-label="上移"
+                      title={docLoc.index <= 0 ? '已是本组第一篇' : '上移一篇'}
                       disabled={saving || docLoc.index <= 0}
                       onClick={() => void handleReorder(-1)}
                     >
@@ -823,6 +886,7 @@ export function TreeDocsView({
                       type="button"
                       className="btn btn-icon ux-btn-squish"
                       aria-label="下移"
+                      title={docLoc.index >= docLoc.totalInGroup - 1 ? '已是本组最后一篇' : '下移一篇'}
                       disabled={saving || docLoc.index >= docLoc.totalInGroup - 1}
                       onClick={() => void handleReorder(1)}
                     >
@@ -836,13 +900,23 @@ export function TreeDocsView({
                 {!isStreamSourced ? (
                   <>
                     <div className="segmented" role="group" aria-label="视图模式">
+                      {!isMdxDoc ? (
+                        <button
+                          type="button"
+                          className={`segmented-btn ${viewMode === 'wysiwyg' ? 'is-active' : ''}`}
+                          onClick={() => setViewMode('wysiwyg')}
+                        >
+                          <PenLine size={13} aria-hidden="true" />
+                          所见即所得
+                        </button>
+                      ) : null}
                       <button
                         type="button"
-                        className={`segmented-btn ${viewMode === 'edit' ? 'is-active' : ''}`}
-                        onClick={() => setViewMode('edit')}
+                        className={`segmented-btn ${viewMode === 'source' ? 'is-active' : ''}`}
+                        onClick={() => setViewMode('source')}
                       >
-                        <PenLine size={13} aria-hidden="true" />
-                        编辑
+                        <Code2 size={13} aria-hidden="true" />
+                        源码
                       </button>
                       <button
                         type="button"
@@ -904,6 +978,7 @@ export function TreeDocsView({
                           type="button"
                           className="btn btn-icon btn-danger ux-btn-squish"
                           aria-label="删除文档"
+                          title="永久删除此文档并移出目录"
                           disabled={saving}
                           onClick={() => setConfirmRemove(true)}
                         >
@@ -956,6 +1031,62 @@ export function TreeDocsView({
               </div>
             </div>
 
+            {pendingDocId ? (
+              <div className="diag-bar warn dirty-guard-bar" role="alert" data-testid="unsaved-switch-guard">
+                <span className="row">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  当前文档有未保存修改，切换至「{titleByDoc.get(pendingDocId) ?? pendingDocId}」将丢失草稿
+                </span>
+                <span className="row" style={{gap: 6}}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{minBlockSize: 30, padding: '4px 10px', fontSize: 12.5}}
+                    disabled={saving || !mdxCheck.ok || !anchorCheck.ok}
+                    onClick={async () => {
+                      const target = pendingDocId;
+                      const ok = await handleSave();
+                      if (ok && target) {
+                        setPendingDocId(null);
+                        setSelectedDocId(target);
+                      }
+                    }}
+                  >
+                    保存并切换
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    style={{minBlockSize: 30, padding: '4px 10px', fontSize: 12.5}}
+                    onClick={() => {
+                      const target = pendingDocId;
+                      setPendingDocId(null);
+                      if (target) setSelectedDocId(target);
+                    }}
+                  >
+                    放弃修改并切换
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{minBlockSize: 30, padding: '4px 10px', fontSize: 12.5}}
+                    onClick={() => setPendingDocId(null)}
+                  >
+                    继续编辑
+                  </button>
+                </span>
+              </div>
+            ) : null}
+
+            {isMdxDoc && !isStreamSourced ? (
+              <div className="diag-bar mdx-hint-bar">
+                <span className="row muted" style={{fontSize: 12.5}}>
+                  <Info size={13} aria-hidden="true" />
+                  此文档包含 MDX 组件（.mdx），已启用源码编辑并自动校验组件 import 与标签闭合。
+                </span>
+              </div>
+            ) : null}
+
             {!anchorCheck.ok ? (
               <div className="diag-bar err" role="alert" data-testid="anchor-health-badge">
                 <span className="row">
@@ -976,7 +1107,12 @@ export function TreeDocsView({
 
             {viewMode === 'split' && !isStreamSourced ? (
               <div className="editor-split">
-                <CodeEditor value={draftText} readOnly={false} onChange={setDraftText} />
+                <CodeEditor
+                  value={draftText}
+                  readOnly={false}
+                  onChange={setDraftText}
+                  onSave={() => void handleSave()}
+                />
                 <article
                   className="preview-pane"
                   aria-label="预览"
@@ -989,8 +1125,32 @@ export function TreeDocsView({
                 aria-label="预览"
                 dangerouslySetInnerHTML={{__html: previewHtml}}
               />
+            ) : viewMode === 'wysiwyg' && !isMdxDoc ? (
+              <div className="stack" style={{gap: 12}}>
+                <FrontmatterBar raw={draftText} onChange={setDraftText} />
+                <Suspense
+                  fallback={
+                    <div className="stack" aria-busy="true">
+                      <div className="ux-skeleton" style={{height: 360, width: '100%'}} />
+                    </div>
+                  }
+                >
+                  <LazyMilkdownEditor
+                    key={docDetail.docId}
+                    value={splitDoc.body}
+                    onChange={nextBody => setDraftText(joinFrontmatter(splitDoc.frontmatterBlock, nextBody))}
+                    onSave={() => void handleSave()}
+                    ariaLabel={`${titleByDoc.get(docDetail.docId) ?? docDetail.docId} 正文`}
+                  />
+                </Suspense>
+              </div>
             ) : (
-              <CodeEditor value={draftText} readOnly={false} onChange={setDraftText} />
+              <CodeEditor
+                value={draftText}
+                readOnly={false}
+                onChange={setDraftText}
+                onSave={() => void handleSave()}
+              />
             )}
           </>
         )}

@@ -7,6 +7,8 @@ export const PROTECTED_ANCHORS: Readonly<Record<string, readonly string[]>> = {
   'first-task': ['#assign', '#review', '#tools', '#transfer'],
   install: ['#download', '#configure', '#verify'],
   advanced: ['#review-handoff'],
+  log: ['#team-agent-preset'],
+  tools: ['#verify-agent-preset'],
 };
 
 export interface MdxSyntaxError {
@@ -15,11 +17,77 @@ export interface MdxSyntaxError {
   message: string;
 }
 
+function collectMdxImportedIdentifiers(body: string): Set<string> {
+  const imported = new Set<string>();
+  const importRe = /^\s*import\s+([\s\S]*?)\s+from\s+['"][^'"]+['"]\s*;?/gm;
+  for (const m of body.matchAll(importRe)) {
+    const clause = (m[1] ?? '').trim();
+    if (!clause) continue;
+    // Strip named block `{ a, b as c }`
+    const namedMatch = clause.match(/\{([\s\S]*?)\}/);
+    if (namedMatch?.[1]) {
+      for (const part of namedMatch[1].split(',')) {
+        const cleaned = part.trim().replace(/^type\s+/, '');
+        if (!cleaned) continue;
+        const asMatch = cleaned.match(/^\w+\s+as\s+(\w+)$/);
+        imported.add(asMatch?.[1] ?? cleaned);
+      }
+    }
+    const withoutNamed = clause.replace(/\{[\s\S]*?\}/g, '').trim();
+    for (const part of withoutNamed.split(',')) {
+      const cleaned = part.trim().replace(/^type\s+/, '');
+      if (!cleaned) continue;
+      const nsMatch = cleaned.match(/^\*\s+as\s+(\w+)$/);
+      if (nsMatch?.[1]) {
+        imported.add(nsMatch[1]);
+      } else if (/^[A-Za-z_$][\w$]*$/.test(cleaned)) {
+        imported.add(cleaned);
+      }
+    }
+  }
+  return imported;
+}
+
+interface AstLikeNode {
+  type?: string;
+  name?: string | null;
+  children?: AstLikeNode[];
+  position?: {start?: {line?: number; column?: number}};
+}
+
+function findMissingJsxImports(tree: AstLikeNode, imported: Set<string>): MdxSyntaxError[] {
+  const errors: MdxSyntaxError[] = [];
+  const reported = new Set<string>();
+  const walk = (node: AstLikeNode) => {
+    if ((node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') && typeof node.name === 'string') {
+      const rootName = node.name.split('.')[0] ?? '';
+      if (/^[A-Z]/.test(rootName) && !imported.has(rootName) && !reported.has(rootName)) {
+        reported.add(rootName);
+        errors.push({
+          line: typeof node.position?.start?.line === 'number' ? node.position.start.line : null,
+          column: typeof node.position?.start?.column === 'number' ? node.position.start.column : null,
+          message: `缺少组件导入：${rootName}（请保留顶部的 import ${rootName} 语句）`,
+        });
+      }
+    }
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) walk(child);
+    }
+  };
+  walk(tree);
+  return errors;
+}
+
 export function validateMdxSyntax(raw: string): {ok: boolean; errors: MdxSyntaxError[]} {
   const normalized = raw.replace(/\r\n?/g, '\n');
   const body = normalized.replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
   try {
-    unified().use(remarkParse).use(remarkMdx).parse(body);
+    const ast = unified().use(remarkParse).use(remarkMdx).parse(body) as unknown as AstLikeNode;
+    const imported = collectMdxImportedIdentifiers(body);
+    const missingImports = findMissingJsxImports(ast, imported);
+    if (missingImports.length > 0) {
+      return {ok: false, errors: missingImports};
+    }
     return {ok: true, errors: []};
   } catch (err) {
     const e = err as {line?: number; column?: number; reason?: string; message?: string};

@@ -754,6 +754,22 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     const state = await gw.getRepoState(session.accessToken);
     const currentTree = state.tree as unknown as GoodloopTree;
 
+    const baseSha = typeof body.baseSha === 'string' ? body.baseSha.trim() : '';
+    if (
+      baseSha &&
+      (action === 'save_doc' || action === 'create_doc' || action === 'delete_doc' || action === 'update_tree') &&
+      baseSha !== state.headSha
+    ) {
+      return c.json(
+        {
+          code: 'sha-conflict',
+          message: '远端仓库已有新提交，为避免覆盖最新内容已拦截本次保存。请点击顶部刷新同步后再提交。',
+          headSha: state.headSha,
+        },
+        409,
+      );
+    }
+
     if (action === 'save_doc') {
       const docId = String(body.docId ?? '').trim();
       const content = typeof body.content === 'string' ? body.content : null;
@@ -795,6 +811,12 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       const content = typeof body.content === 'string' ? body.content : `---\ntitle: ${title}\n---\n\n# ${title}\n\n`;
       if (!DOC_ID_RE.test(docId) || !groupId) {
         return c.json({code: 'invalid-payload', message: '缺少合法 docId 或 groupId'}, 400);
+      }
+      if (state.docs.some(d => d.docId === docId)) {
+        return c.json(
+          {code: 'doc-already-exists', message: `文档 ID「${docId}」已存在，请更换 Slug 或直接编辑原文档`},
+          409,
+        );
       }
       const nextTree = structuredClone(currentTree);
       const addedAt = nowIsoInShanghai();
@@ -860,7 +882,10 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       if (!check.ok) return c.json({code: 'invalid-tree', message: check.errors.join('；')}, 400);
 
       const existing = state.docs.find(d => d.docId === docId);
-      const removePaths = deleteFile && existing ? [`docs/${docId}${existing.ext}`] : [];
+      const i18nPaths = state.i18nDocPaths?.[docId] ?? [];
+      const removePaths = deleteFile
+        ? Array.from(new Set([...(existing ? [`docs/${docId}${existing.ext}`] : []), ...i18nPaths]))
+        : [];
       const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
         upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`}],
         remove: removePaths,

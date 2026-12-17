@@ -51,6 +51,7 @@
     "typescript": "5.9.3",
     "unified": "11.0.5",
     "unist-util-visit": "5.2.0",
-    "z3-solver": "5.5.0"
+    "z3-solver": "5.5.0",
+    "remark-breaks": "^4.0.0"
   }
 }

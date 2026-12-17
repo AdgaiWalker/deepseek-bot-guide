@@ -204,7 +204,10 @@ test('ssrf: 拒绝非 HTTPS、localhost、私网 IP、云元数据段与内嵌�
 });
 
 test('preflight: MDX 语法预检与受保护锚点守恒（verify-site 对齐）', () => {
-  assert.equal(validateMdxSyntax('# Hello\n\n<CopyPrompt name="a" />\n').ok, true);
+  assert.equal(validateMdxSyntax("import CopyPrompt from '@site/src/components/CopyPrompt';\n\n# Hello\n\n<CopyPrompt name=\"a\" />\n").ok, true);
+  const missingImport = validateMdxSyntax('# Hello\n\n<CopyPage>\n\n# 标题\n\n</CopyPage>\n');
+  assert.equal(missingImport.ok, false);
+  assert.match(missingImport.errors[0]?.message ?? '', /缺少组件导入：CopyPage/);
   assert.equal(validateMdxSyntax('# Broken\n\n<CopyPrompt name="a"\n').ok, false);
 
   const okFirstTask = PROTECTED_ANCHORS['first-task']!.map(a => `## Section {/* ${a} */}`).join('\n\n');

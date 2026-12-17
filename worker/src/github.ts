@@ -12,6 +12,7 @@ export interface RepoStateSnapshot {
   tree: Record<string, unknown>;
   streams: StreamsRegistry;
   docs: DocSummary[];
+  i18nDocPaths?: Record<string, string[]>;
   recentRuns: Array<{
     id: string;
     name: string;
@@ -207,6 +208,15 @@ export class GitHubRepoGateway implements RepoGateway {
       }),
     );
 
+    const i18nDocPaths: Record<string, string[]> = {};
+    for (const entry of treeRes.tree) {
+      if (entry.type !== 'blob') continue;
+      const m = entry.path.match(/^i18n\/[^/]+\/docusaurus-plugin-content-docs\/current\/(.+)\.mdx?$/);
+      if (!m?.[1]) continue;
+      const docId = m[1];
+      (i18nDocPaths[docId] ??= []).push(entry.path);
+    }
+
     const recentRuns = (runsRes.workflow_runs ?? []).map(r => {
       const firstCommitLine = r.head_commit?.message?.split('\n')[0]?.trim();
       return {
@@ -221,7 +231,7 @@ export class GitHubRepoGateway implements RepoGateway {
       };
     });
 
-    return {headSha, tree, streams, docs, recentRuns};
+    return {headSha, tree, streams, docs, i18nDocPaths, recentRuns};
   }
 
   async getDoc(accessToken: string, docId: string): Promise<RepoDocDetail | null> {

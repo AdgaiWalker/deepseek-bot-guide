@@ -597,3 +597,99 @@ test('worker: create_doc 与首次 ingest_stream_item 自动写入 addedAt，二
   const updatedPage = treeAfterUpdate.children.find(n => n.id === 'tools')?.pages?.find(p => p.doc === 'existing-stream');
   assert.equal(updatedPage?.addedAt, fixedDate);
 });
+
+test('worker: 并发 baseSha 冲突拦截(409)、create_doc 防重名(409)、delete_doc 级联清理 i18n 与 MDX 缺失 import 拦截', async () => {
+  const {gateway, calls} = makeMockGateway({canPush: true, login: 'AdgaiWalker'});
+  const origGetRepoState = gateway.getRepoState.bind(gateway);
+  gateway.getRepoState = async tok => {
+    const st = await origGetRepoState(tok);
+    const toolsSection = (st.tree.children as Array<{id: string; pages?: Array<{doc: string}>}>).find(
+      n => n.id === 'tools',
+    );
+    toolsSection?.pages?.push({doc: 'extra-tool'});
+    st.docs.push({docId: 'extra-tool', ext: '.md', title: '附加工具', hasMdxComponents: false});
+    return {
+      ...st,
+      i18nDocPaths: {
+        'extra-tool': ['i18n/en/docusaurus-plugin-content-docs/current/extra-tool.md'],
+      },
+    };
+  };
+  const app = createStudioApp({
+    gateway,
+    envOverride: {SESSION_SECRET: TEST_SECRET, DEV_AUTH_ENABLED: 'true', GITHUB_REPO_OWNER: 'AdgaiWalker'},
+  });
+  const token = await sealSession(
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 'owner-tok', canPush: true},
+    TEST_SECRET,
+  );
+
+  // 1. baseSha 不一致 -> 409 sha-conflict
+  const rConflict = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'save_doc',
+      docId: 'tools',
+      ext: '.md',
+      baseSha: 'stale-sha-000',
+      content: '# 工具\n\n## 验证 {/* #verify-agent-preset */}\n',
+    }),
+  });
+  assert.equal(rConflict.status, 409);
+  const conflictJson = (await rConflict.json()) as {code: string; headSha: string};
+  assert.equal(conflictJson.code, 'sha-conflict');
+  assert.equal(conflictJson.headSha, 'abc1234');
+
+  // 2. create_doc 重名 -> 409 doc-already-exists
+  const rDup = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'create_doc',
+      docId: 'tools',
+      title: '重复工具',
+      groupId: 'tools',
+      baseSha: 'abc1234',
+    }),
+  });
+  assert.equal(rDup.status, 409);
+  assert.equal(((await rDup.json()) as {code: string}).code, 'doc-already-exists');
+
+  // 3. save_doc .mdx 缺少 JSX import -> 400 mdx-syntax-error
+  const rMissingImport = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'save_doc',
+      docId: 'first-task',
+      ext: '.mdx',
+      baseSha: 'abc1234',
+      content: '# 首课\n\n<CopyPage>\n正文\n</CopyPage>\n',
+    }),
+  });
+  assert.equal(rMissingImport.status, 400);
+  const importJson = (await rMissingImport.json()) as {code: string; errors: Array<{message: string}>};
+  assert.equal(importJson.code, 'mdx-syntax-error');
+  assert(importJson.errors.some(e => e.message.includes('缺少组件导入：CopyPage')));
+
+  // 4. delete_doc(deleteFile: true) 级联删除 docs/ 与 i18n/ 副本
+  const rDel = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'delete_doc',
+      docId: 'extra-tool',
+      deleteFile: true,
+      baseSha: 'abc1234',
+    }),
+  });
+  assert.equal(rDel.status, 200);
+  const removed = calls.at(-1)?.plan.remove ?? [];
+  assert(removed.includes('docs/extra-tool.md'));
+  assert(removed.includes('i18n/en/docusaurus-plugin-content-docs/current/extra-tool.md'));
+});

@@ -6,6 +6,7 @@ import Layout from '@theme/Layout';
 import type {mountPortrait} from '../components/World/portrait';
 import {useGreeting} from '../components/World/useGreeting';
 import {RIVER_MANIFEST_PATH} from '../domain/river';
+import {buildRepoIssueUrl} from '../knowledge/telemetry';
 import {registeredStreams} from '../stream-registry';
 import s from './about.module.css';
 
@@ -66,6 +67,15 @@ export default function About() {
             ))}
             <a href={`/${RIVER_MANIFEST_PATH}`} target="_blank" rel="noopener noreferrer">
               {translate({id: 'about.streams.protocol', message: '开放协议'})}
+            </a>
+            <a
+              href={buildRepoIssueUrl(
+                '[Stream 接入] 申请汇入独立博客支流',
+                '博客首页地址：\n`/.well-known/river.json` 地址：\n站点简介与常写主题：\n',
+              )}
+              target="_blank"
+              rel="noopener noreferrer">
+              {translate({id: 'about.streams.connect', message: '接入你的博客'})}
             </a>
           </aside>
           <aside id="license" className={s.license} aria-label={translate({id: 'doc.license.aria', message: '版权与授权声明'})}>

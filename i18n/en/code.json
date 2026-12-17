@@ -676,5 +676,47 @@
   },
   "contentLog.undated": {
     "message": "Earlier"
+  },
+  "about.streams.connect": {
+    "message": "Connect your blog"
+  },
+  "footer.commercialGrant": {
+    "message": "Free commercial grant"
+  },
+  "search.requestTopic": {
+    "message": "Request this topic →"
+  },
+  "doc.feedback.aria": {
+    "message": "Reader feedback and co-creation"
+  },
+  "doc.feedback.prompt": {
+    "message": "Was this page useful?"
+  },
+  "doc.feedback.helpful": {
+    "message": "Helpful"
+  },
+  "doc.feedback.broken": {
+    "message": "Didn’t work"
+  },
+  "doc.feedback.thanks": {
+    "message": "Got it — thanks for the feedback"
+  },
+  "doc.feedback.brokenHint": {
+    "message": "Logged. "
+  },
+  "doc.feedback.reportLink": {
+    "message": "Share what broke →"
+  },
+  "doc.feedback.share": {
+    "message": "Share link"
+  },
+  "doc.feedback.shared": {
+    "message": "Link copied"
+  },
+  "doc.feedback.request": {
+    "message": "Request a topic"
+  },
+  "doc.feedback.community": {
+    "message": "Join community"
   }
 }

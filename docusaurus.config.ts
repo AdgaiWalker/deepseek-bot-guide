@@ -53,6 +53,7 @@ const config: Config = {
   ],
   themeConfig: {
     image: 'img/og-card.png',
+    metadata: [{name: 'twitter:card', content: 'summary_large_image'}],
     colorMode: {respectPrefersColorScheme: true},
     navbar: {
       title: navbar.title,

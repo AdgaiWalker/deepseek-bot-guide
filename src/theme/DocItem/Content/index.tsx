@@ -31,6 +31,10 @@ export default function Article(props: Props) {
     document.addEventListener('scroll', changed, {passive: true});
     document.addEventListener('click', save, true);
     window.addEventListener('pagehide', save);
+    // Opening an article is itself a reading position. Record it even before
+    // the first scroll so "continue reading" (and backup export) has a target;
+    // when resuming, keep the saved offset that continueAt() just restored.
+    if (!position && article?.isConnected) setRecord('reading', readingPoint(doc));
     return () => {
       cancelAnimationFrame(frame);
       stop();

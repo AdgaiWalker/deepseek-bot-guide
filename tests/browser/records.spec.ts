@@ -33,7 +33,9 @@ test('本地阅读记录导出、取消清除、确认清除与重新导入恢�
   await page.locator('dialog[open] input[type=file]').setInputFiles(file!);
   await page.getByRole('button', {name: '确认导入'}).click();
   await page.keyboard.press('Escape');
-  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('goodloop.v1.reading') || 'null'));
+  // Clearing all also turns off persistent progress; with remember off the
+  // imported progress belongs to this tab's session storage.
+  const restored = await page.evaluate(() => JSON.parse(sessionStorage.getItem('goodloop.v1.reading') || 'null'));
   expect(restored?.doc).toBe('handbook');
 });
 

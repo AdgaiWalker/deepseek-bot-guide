@@ -1,5 +1,5 @@
 {
   "extends": "@docusaurus/tsconfig",
-  "compilerOptions": {"allowImportingTsExtensions": true},
+  "compilerOptions": {"allowImportingTsExtensions": true, "strictNullChecks": true},
   "exclude": ["build", ".docusaurus", "packages", "worker", "studio"]
 }

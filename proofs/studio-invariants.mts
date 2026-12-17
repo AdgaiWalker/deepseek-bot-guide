@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import {init, type Arith, type Bool} from 'z3-solver';
+import {init, type Arith as Z3Arith, type Bool as Z3Bool} from 'z3-solver';
+// Asts are typed by their originating Z3 context. The proof uses the named
+// `studio` context below, so its helper signatures must use that context too.
+type Arith = Z3Arith<'studio'>;
+type Bool = Z3Bool<'studio'>;
 
 /**
  * Goodloop Studio / Worker / 协议层形式化不变量证明 + 负向变异自检（防模型-代码漂移）：

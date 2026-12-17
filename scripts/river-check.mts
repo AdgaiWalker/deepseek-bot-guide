@@ -5,6 +5,7 @@ import {
   extractTreePageSlots,
   safeFetchText,
   type StreamManifest,
+  type StreamDriftReport,
   type StreamsRegistry,
 } from '../packages/stream-river-core/src/index.ts';
 
@@ -23,7 +24,10 @@ const targets = explicitUrl
   ? [{id: 'custom', name: explicitUrl, manifestUrl: explicitUrl.endsWith('.json') ? explicitUrl : `${explicitUrl.replace(/\/+$/, '')}/.well-known/river.json`}]
   : streamsRaw.streams;
 
-const reports = [];
+type RiverCheckReport =
+  | {ok: true; manifestUrl: string; report: StreamDriftReport}
+  | {ok: false; manifestUrl: string; error: string};
+const reports: RiverCheckReport[] = [];
 for (const stream of targets) {
   try {
     const res = await safeFetchText(stream.manifestUrl, {timeoutMs: 8_000});

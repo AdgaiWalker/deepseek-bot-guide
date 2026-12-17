@@ -68,7 +68,7 @@
   paint-order: stroke fill;
 }
 .slogan {
-  top: min(38.6%, 29.5% + 6.3vw);
+  top: min(38.6%, 26.5% + 6.3vw);
   width: max-content;
   max-width: 72%;
   text-wrap: balance;

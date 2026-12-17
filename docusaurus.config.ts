@@ -26,6 +26,7 @@ const config: Config = {
   favicon: logo,
   trailingSlash: false,
   onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
   markdown: {
     format: 'detect',
   },

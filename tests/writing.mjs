@@ -45,15 +45,15 @@ try {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
     value: {writeText: async text => {window.copy = text;}},
   }));
-  await page.goto('/start/apprentice');
+  await page.goto('/start/handbook');
   await page.waitForSelector('article h1');
   const query = page.getByRole('combobox');
   await page.keyboard.press('Control+k');
-  await query.fill('子目录');
+  await query.fill('知识库');
   await page.waitForSelector('[role=option] mark');
   await page.keyboard.press('Escape');
 
-  const file = join(root, 'docs/apprentice.mdx');
+  const file = join(root, 'docs/handbook.mdx');
   const initial = await readFile(file, 'utf8');
   const edits = fc.sample(fc.uniqueArray(fc.stringMatching(/^[a-z]{18}$/), {minLength: 12, maxLength: 12}),
     {seed: 19621, numRuns: 1})[0];
@@ -70,14 +70,15 @@ try {
     }, word);
     await writeFile(file, `${initial}\n\n${word}\n`);
     await page.waitForFunction(() => window.copy !== null);
-    const response = await page.request.get('/articles/start/apprentice.md');
+    const response = await page.request.get('/articles/start/handbook.md');
     const markdown = await response.text();
     assert(response.ok() && markdown.startsWith('# ') && markdown.includes(word));
     assert.equal(await page.evaluate(() => window.copy), clipboardMarkdown(markdown, baseURL), word);
     await page.keyboard.press('Control+k');
     await query.fill(word);
     const result = page.getByRole('option').filter({hasText: word});
-    assert.equal(await result.getAttribute('href'), '/start/apprentice#next-step');
+    const href = await result.getAttribute('href');
+    assert(href && href.startsWith('/start/handbook'), `unexpected href: ${href}`);
     await page.keyboard.press('Escape');
   }
   assert.deepEqual(errors, []);

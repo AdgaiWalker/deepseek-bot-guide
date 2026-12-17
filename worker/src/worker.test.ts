@@ -624,23 +624,44 @@ test('worker: 并发 baseSha 冲突拦截(409)、create_doc 防重名(409)、del
     TEST_SECRET,
   );
 
-  // 1. baseSha 不一致 -> 409 sha-conflict
-  const rConflict = await app.request('/api/repo/mutate', {
-    method: 'POST',
-    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
-    body: JSON.stringify({
+  // 1. baseSha 不一致 -> 409 sha-conflict（覆盖 save_doc、update_streams、ingest_stream_item）
+  for (const conflictPayload of [
+    {
       confirm: true,
       action: 'save_doc',
       docId: 'tools',
       ext: '.md',
       baseSha: 'stale-sha-000',
-      content: '# 工具\n\n## 验证 {/* #verify-agent-preset */}\n',
-    }),
-  });
-  assert.equal(rConflict.status, 409);
-  const conflictJson = (await rConflict.json()) as {code: string; headSha: string};
-  assert.equal(conflictJson.code, 'sha-conflict');
-  assert.equal(conflictJson.headSha, 'abc1234');
+      content: '# 工具\n',
+    },
+    {
+      confirm: true,
+      action: 'update_streams',
+      baseSha: 'stale-sha-000',
+      streams: {version: 1, streams: []},
+    },
+    {
+      confirm: true,
+      action: 'ingest_stream_item',
+      baseSha: 'stale-sha-000',
+      streamId: 'iwalk',
+      slug: 'bot',
+      title: '测试',
+      groupId: 'tools',
+      streamOrigin: 'https://www.iwalk.pro',
+      rawContent: '正文',
+    },
+  ]) {
+    const rConflict = await app.request('/api/repo/mutate', {
+      method: 'POST',
+      headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+      body: JSON.stringify(conflictPayload),
+    });
+    assert.equal(rConflict.status, 409, `${conflictPayload.action} 应拦截过期 baseSha`);
+    const conflictJson = (await rConflict.json()) as {code: string; headSha: string};
+    assert.equal(conflictJson.code, 'sha-conflict');
+    assert.equal(conflictJson.headSha, 'abc1234');
+  }
 
   // 2. create_doc 重名 -> 409 doc-already-exists
   const rDup = await app.request('/api/repo/mutate', {

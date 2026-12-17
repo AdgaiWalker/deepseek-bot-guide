@@ -166,7 +166,7 @@ export function StreamsInboxView({
       ],
     };
     try {
-      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next});
+      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next, baseSha: state.headSha});
       setNewStreamId('');
       setNewStreamName('');
       setNewStreamOrigin('');
@@ -216,7 +216,7 @@ export function StreamsInboxView({
       }),
     };
     try {
-      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next});
+      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next, baseSha: state.headSha});
       setEditingStreamId(null);
       await onReload();
       await handleScan(true);
@@ -234,7 +234,7 @@ export function StreamsInboxView({
       streams: state.streams.streams.filter(s => s.id !== streamId),
     };
     try {
-      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next});
+      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next, baseSha: state.headSha});
       setConfirmRemoveStreamId(null);
       await onReload();
       await handleScan(true);
@@ -256,7 +256,7 @@ export function StreamsInboxView({
       ...(nextIgnored.length ? {ignoredSources: nextIgnored} : {}),
     };
     try {
-      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next});
+      await studioApi.mutate({confirm: true, action: 'update_streams', streams: next, baseSha: state.headSha});
       await onReload();
       onStatus({tone: 'ok', text: ignore ? '已忽略该篇' : '已恢复至待收录'});
     } catch (err) {
@@ -266,7 +266,7 @@ export function StreamsInboxView({
 
   const handleRemoveWithdrawn = async (doc: string) => {
     try {
-      await studioApi.mutate({confirm: true, action: 'delete_doc', docId: doc, deleteFile: true});
+      await studioApi.mutate({confirm: true, action: 'delete_doc', docId: doc, deleteFile: true, baseSha: state.headSha});
       setConfirmWithdrawDoc(null);
       await onReload();
       await handleScan(true);

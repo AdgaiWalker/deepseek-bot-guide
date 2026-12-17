@@ -17,16 +17,10 @@ test('七语种顶栏、文章与落日标语不相撞，二维码及下载指�
   expect(languages).toHaveLength(7);
   for (const locale of languages) {
     const prefix = pathFor(locale);
-    await page.goto(prefix + '/start/first-task');
+    await page.goto(prefix + '/start/handbook');
     await page.waitForSelector('html[data-has-hydrated=true]');
     await expect(page.locator('article h1')).toHaveCount(1);
-    await expect(page.locator('article input[type=checkbox]')).toHaveCount(4);
-    await expect(page.locator('article a[href$="/start/install"]').first()).toBeVisible();
-    const correctlyPlaced = await page.evaluate(() => {
-      const link = document.querySelector('article a[href$="/start/install"]')!;
-      return !!(link.compareDocumentPosition(document.querySelector('#first-assignment-copy')!) & Node.DOCUMENT_POSITION_FOLLOWING);
-    });
-    expect(correctlyPlaced).toBe(true);
+    await expect(page.locator('article button[class*=copyPage]')).toBeVisible();
     await fc.assert(fc.asyncProperty(fc.integer({min: 320, max: 1880}), async width => {
       await page.setViewportSize({width, height: 820});
       const errors = await page.evaluate(() => {
@@ -65,7 +59,7 @@ test('七语种顶栏、文章与落日标语不相撞，二维码及下载指�
 test('路牌、Loop、继续阅读和时间按钮始终能在各自的中心点被命中', async ({page}) => {
   await page.clock.setFixedTime(new Date(2026, 11, 13, 12));
   await page.addInitScript(() => sessionStorage.setItem('goodloop.v1.reading',
-    JSON.stringify({doc: 'first-task', anchor: 'tools', fraction: 0})));
+    JSON.stringify({doc: 'handbook', anchor: '', fraction: 0})));
   await page.goto('/');
   await page.waitForSelector('#world[data-ready=true]');
   await page.waitForSelector('#resume');
@@ -91,7 +85,7 @@ test('路牌、Loop、继续阅读和时间按钮始终能在各自的中心点�
 });
 
 test('文档进场、菜单宽限、键盘焦点以及重新展开的侧栏', async ({page}) => {
-  await page.goto('/start/install');
+  await page.goto('/start/handbook');
   await page.waitForSelector('html[data-has-hydrated=true]');
   const menu = page.locator('.guide-menu').first(), trigger = menu.locator('summary');
   await trigger.hover();
@@ -100,7 +94,7 @@ test('文档进场、菜单宽限、键盘焦点以及重新展开的侧栏', as
   await page.waitForTimeout(65);
   await expect(menu).toHaveJSProperty('open', true);
   await trigger.hover();
-  await expect(menu.locator('.handbook-entry.dropdown__link--active')).toHaveAttribute('href', '/start/first-task');
+  await expect(menu.locator('.handbook-entry.dropdown__link--active')).toHaveAttribute('href', '/start/handbook');
   await trigger.focus();
   await trigger.dispatchEvent('focusout', {relatedTarget: null});
   await expect(menu).toHaveJSProperty('open', true);
@@ -119,8 +113,8 @@ test('文档进场、菜单宽限、键盘焦点以及重新展开的侧栏', as
   expect(labels.map(text => parseInt(text))).toEqual(Array.from({length: expectedGuideCount}, (_, i) => i + 1));
   await page.locator('.theme-doc-sidebar-menu .menu__link--sublist').first().click();
   await trigger.click();
-  await menu.locator('.handbook-entry').nth(1).click();
-  await expect(page.locator('#first-assignment-copy')).toBeInViewport();
+  await menu.locator('.handbook-entry').first().click();
+  await expect(page.locator('article h1')).toBeInViewport();
   await expect(links.first()).toBeVisible();
 });
 

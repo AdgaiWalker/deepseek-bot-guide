@@ -99,6 +99,7 @@ export function IngestWorkbench({
       const res = await studioApi.mutate({
         confirm: true,
         action: 'ingest_stream_item',
+        baseSha: state.headSha,
         streamId: candidate.streamId,
         slug: candidate.slug,
         docId: docId.trim() || candidate.existingDocId || candidate.slug,

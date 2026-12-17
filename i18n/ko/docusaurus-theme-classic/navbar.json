@@ -8,6 +8,9 @@
   "item.label.信息": {
     "message": "정보"
   },
+  "item.label.数据": {
+    "message": "데이터"
+  },
   "item.label.工具": {
     "message": "도구"
   },

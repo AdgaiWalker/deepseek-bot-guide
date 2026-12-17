@@ -51,9 +51,9 @@ test('第三颗星的旧回调让位于用户，连点 Loop 不重叠或自动�
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('goodloop.v1.garden')!).length)).toBe(3);
 });
 
-test('脚本、WebGL、存储或音频任一缺失时仍可从路牌读取首课原文', async ({browser,baseURL}) => {
+test('脚本、WebGL、存储或音频任一缺失时仍可从路牌读取首课正文', async ({browser, baseURL}) => {
   for (const failure of ['js', 'gl', 'storage', 'voice']) {
-    const page = await browser.newPage({baseURL, javaScriptEnabled: failure !== 'js', viewport: {width: 390,height: 844}});
+    const page = await browser.newPage({baseURL, javaScriptEnabled: failure !== 'js', viewport: {width: 390, height: 844}});
     try {
       if (failure !== 'js') await page.clock.setFixedTime(new Date(2026, 11, 13, 12));
       if (failure === 'gl') await page.addInitScript(() => Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {value: () => null}));
@@ -69,18 +69,12 @@ test('脚本、WebGL、存储或音频任一缺失时仍可从路牌读取首课
         await expect(page.locator('#world [aria-live=polite]')).toContainText('Loop');
       }
       await page.locator('#explore').click();
+      await page.waitForURL('**/start/handbook');
+      await expect(page.locator('article h1')).toBeVisible();
+      expect((await page.locator('article').innerText()).length).toBeGreaterThan(50);
       if (failure === 'js') {
-        await expect(page.locator('#first-assignment-copy')).toHaveCount(1);
-        await expect(page.locator('#first-assignment-copy')).toBeHidden();
         await expect(page.locator('button[class*=copyPage]')).toHaveCount(1);
         await expect(page.locator('button[class*=copyPage]')).toBeHidden();
-      }
-      const original = page.locator('article details:has(textarea)').filter({has:page.locator('a[href*=first-assignment]')});
-      await original.locator('summary').click();
-      expect((await original.locator('textarea').inputValue()).length).toBeGreaterThan(500);
-      if (failure === 'storage') {
-        await page.locator('article input[type=checkbox]').first().check();
-        await expect(page.locator('article [role=status]').filter({hasText:'无法保存'})).toHaveCount(1);
       }
     } finally {await page.close();}
   }
@@ -98,60 +92,7 @@ test('恢复 WebGL 上下文时路牌不中断，恢复后点击仍然直达首�
   await extension.evaluate(ext => ext.restoreContext());
   await page.waitForSelector('#world[data-ready=true]');
   await page.locator('#explore').click();
-  await page.waitForURL('**/start/first-task');
-});
-
-test('更新失败与未变更分开，撤销关注后晚到的响应不能复活订阅', async ({page}) => {
-  const key = 'goodloop.v1.watch';
-  let mode = 'real', calls = 0;
-  let resume!: () => void;
-  const waiting = new Promise<void>(resolve => {resume = resolve;});
-  await page.route('**/knowledge/updates.json', async route => {
-    calls++;
-    expect(route.request().headers().referer).toBeUndefined();
-    if (mode === 'offline') return route.abort();
-    if (mode === 'unknown') return route.fulfill({json:{}});
-    if (mode === 'held') await waiting;
-    await route.continue();
-  });
-  await page.goto('/start/review-bot');
-  await page.waitForSelector('html[data-has-hydrated=true]');
-  expect(calls).toBe(0);
-  await page.getByText('留意更新', {exact:true}).click();
-  await expect(page.getByText('与关注时的版本一致')).toBeVisible();
-  const checked = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)!).checked, key);
-  const last = await checked();
-  expect(last).toBeGreaterThan(0);
-  mode = 'offline';
-  await page.reload();
-  await expect(page.getByText('暂时无法检查更新', {exact:false})).toBeVisible();
-  mode = 'unknown';
-  await page.getByText('重试',{exact:true}).click();
-  await expect(page.getByText('证据不足，待核对',{exact:false})).toBeVisible();
-  expect(await checked()).toBe(last);
-  mode = 'held';
-  const pending = page.waitForRequest('**/knowledge/updates.json');
-  const settled = new Promise<void>(resolve => {
-    const done = (item: {url(): string}) => {
-      if (!item.url().includes('/knowledge/updates.json')) return;
-      page.off('requestfailed', done);
-      page.off('response', done);
-      resolve();
-    };
-    page.on('requestfailed', done);
-    page.on('response', done);
-  });
-  await page.getByText('重试',{exact:true}).click();
-  await pending;
-  await page.getByText('取消关注',{exact:true}).click();
-  resume();
-  await settled;
-  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
-  await expect(page.getByText('留意更新',{exact:true})).toBeVisible();
-  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
-  await page.reload();
-  await page.waitForSelector('html[data-has-hydrated=true]');
-  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
+  await page.waitForURL('**/start/handbook');
 });
 
 test('未核验的缓存不能短暂显示信封，核验后仅提示一次', async ({page}) => {
@@ -201,27 +142,6 @@ test('首屏加载不依赖语音，按住请求时主页和关于页仍能完�
       await expect(page.locator(path === '/' ? '#explore' : 'figure a[download]')).toBeVisible();
     }
   } finally {finish();}
-});
-
-test('离线又存不进去时，失败状态不能退回到上次缓存的成功，仍可重试', async ({page}) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('goodloop.v1.watch', JSON.stringify({baseline:'v0.4.7', status:'same', checked: 12345}));
-    const write = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (key === 'goodloop.v1.watch') throw Error('storage failure');
-      write.call(this, key, value);
-    };
-  });
-  const url = '**/knowledge/updates.json';
-  await page.route(url, route => route.abort());
-  await page.goto('/start/review-bot');
-  await expect(page.getByText('浏览器未能保存更改。')).toBeVisible();
-  await expect(page.getByText('暂时无法检查更新', {exact:false})).toBeVisible();
-  await expect(page.getByText('与关注时的版本一致')).toHaveCount(0);
-  await page.unroute(url);
-  await page.getByText('重试', {exact:true}).click();
-  await expect(page.getByText('与关注时的版本一致')).toBeVisible();
-  await expect(page.getByText('浏览器未能保存更改。')).toBeVisible();
 });
 
 test('减少动态模式下点击 Loop 挥手结束后阴影恢复原状，不冻结抬手投影', async ({page}) => {

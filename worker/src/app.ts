@@ -757,7 +757,12 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     const baseSha = typeof body.baseSha === 'string' ? body.baseSha.trim() : '';
     if (
       baseSha &&
-      (action === 'save_doc' || action === 'create_doc' || action === 'delete_doc' || action === 'update_tree') &&
+      (action === 'save_doc' ||
+        action === 'create_doc' ||
+        action === 'delete_doc' ||
+        action === 'update_tree' ||
+        action === 'update_streams' ||
+        action === 'ingest_stream_item') &&
       baseSha !== state.headSha
     ) {
       return c.json(

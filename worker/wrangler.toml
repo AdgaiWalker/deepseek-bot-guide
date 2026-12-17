@@ -24,7 +24,7 @@ enabled = true
 
 [vars]
 GITHUB_REPO_OWNER = "AdgaiWalker"
-GITHUB_REPO_NAME = "deepseek-bot-guide"
+GITHUB_REPO_NAME = "make-ai-work-for-you"
 GITHUB_BRANCH = "main"
 STUDIO_ORIGIN = "https://studio.goodloop.si"
 

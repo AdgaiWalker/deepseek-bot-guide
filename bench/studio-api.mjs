@@ -84,7 +84,7 @@ async function runScenario(docCount) {
     return new Response(`unhandled ${method} ${url}`, {status: 404});
   };
 
-  const gw = new GitHubRepoGateway({owner: 'AdgaiWalker', repo: 'deepseek-bot-guide', branch: 'main', fetchImpl: mockFetch});
+  const gw = new GitHubRepoGateway({owner: 'AdgaiWalker', repo: 'make-ai-work-for-you', branch: 'main', fetchImpl: mockFetch});
   const app = createStudioApp({gateway: gw, envOverride: {SESSION_SECRET: SECRET}});
   const token = await sealSession({login: 'AdgaiWalker', avatarUrl: '', accessToken: 'tok', canPush: true}, SECRET);
   const headers = {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'};

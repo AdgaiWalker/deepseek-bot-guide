@@ -186,7 +186,7 @@ describe('Goodloop Studio iframe handoff + handshake login', () => {
       login: 'AdgaiWalker',
       avatarUrl: '',
       canPush: true,
-      repo: 'AdgaiWalker/deepseek-bot-guide',
+      repo: 'AdgaiWalker/make-ai-work-for-you',
       branch: 'main',
     });
     const stateSpy = vi.spyOn(studioApi, 'getState').mockResolvedValue(MOCK_STATE);
@@ -274,7 +274,7 @@ describe('Goodloop Studio iframe handoff + handshake login', () => {
       isOwner: true,
       accessMode: 'owner_only',
       accessUpdatedAt: null,
-      repo: 'AdgaiWalker/deepseek-bot-guide',
+      repo: 'AdgaiWalker/make-ai-work-for-you',
       branch: 'main',
     });
     const stateSpy = vi.spyOn(studioApi, 'getState').mockResolvedValue(MOCK_STATE);
@@ -306,7 +306,7 @@ describe('Goodloop Studio iframe handoff + handshake login', () => {
       isOwner: false,
       accessMode: 'collaborators',
       accessUpdatedAt: '2026-12-16T06:00:00.000Z',
-      repo: 'AdgaiWalker/deepseek-bot-guide',
+      repo: 'AdgaiWalker/make-ai-work-for-you',
       branch: 'main',
     });
     render(<App />);
@@ -351,7 +351,7 @@ describe('Goodloop Studio prompt-page templates & preview', () => {
     const mutateSpy = vi.spyOn(studioApi, 'mutate').mockResolvedValue({
       mode: 'commit',
       commitSha: '1234567',
-      checksUrl: 'https://github.com/AdgaiWalker/deepseek-bot-guide/actions',
+      checksUrl: 'https://github.com/AdgaiWalker/make-ai-work-for-you/actions',
     });
 
     const {container} = render(
@@ -530,7 +530,7 @@ describe('Goodloop Studio Milkdown 往返护栏、单回车换行与切换防丢
     const mutateSpy = vi.spyOn(studioApi, 'mutate').mockResolvedValue({
       mode: 'commit',
       commitSha: '9999999',
-      checksUrl: 'https://github.com/AdgaiWalker/deepseek-bot-guide/actions',
+      checksUrl: 'https://github.com/AdgaiWalker/make-ai-work-for-you/actions',
     });
 
     render(<TreeDocsView state={MOCK_STATE} onReload={vi.fn(async () => {})} onStatus={vi.fn()} />);

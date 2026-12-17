@@ -30,7 +30,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Typecheck & test Studio, Worker, and Core
-        run: pnpm --filter '!deepseek-bot-guide' run '/^(typecheck|test)$/'
+        run: pnpm --filter '!make-ai-work-for-you' run '/^(typecheck|test)$/'
 
       - name: Deploy Studio & Worker to Cloudflare
         env:

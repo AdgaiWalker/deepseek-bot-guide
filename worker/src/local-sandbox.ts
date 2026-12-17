@@ -106,7 +106,7 @@ export class LocalSandboxRepoGateway implements RepoGateway {
           name: subject ?? 'commit',
           status: 'completed',
           conclusion: 'success',
-          htmlUrl: `https://github.com/AdgaiWalker/deepseek-bot-guide/commit/${sha}`,
+          htmlUrl: `https://github.com/AdgaiWalker/make-ai-work-for-you/commit/${sha}`,
           createdAt: createdAt ?? new Date().toISOString(),
         };
       });
@@ -161,14 +161,14 @@ export class LocalSandboxRepoGateway implements RepoGateway {
       return {
         mode: 'pr',
         commitSha,
-        prUrl: `https://github.com/AdgaiWalker/deepseek-bot-guide/pull/local-${commitSha.slice(0, 7)}`,
-        checksUrl: 'https://github.com/AdgaiWalker/deepseek-bot-guide/actions',
+        prUrl: `https://github.com/AdgaiWalker/make-ai-work-for-you/pull/local-${commitSha.slice(0, 7)}`,
+        checksUrl: 'https://github.com/AdgaiWalker/make-ai-work-for-you/actions',
       };
     }
     return {
       mode: 'commit',
       commitSha,
-      checksUrl: 'https://github.com/AdgaiWalker/deepseek-bot-guide/actions',
+      checksUrl: 'https://github.com/AdgaiWalker/make-ai-work-for-you/actions',
     };
   }
 }

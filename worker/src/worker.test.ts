@@ -773,7 +773,7 @@ test('worker: 真实反例 #3 回归 — CAS expectedBaseSha 透传且 GitHub 42
 
   const gw = new GitHubRepoGateway({
     owner: 'AdgaiWalker',
-    repo: 'deepseek-bot-guide',
+    repo: 'make-ai-work-for-you',
     branch: 'main',
     fetchImpl: mockFetch,
   });
@@ -903,7 +903,7 @@ test('worker: POST /api/telemetry 匿名采集与 GET /api/telemetry/summary 鉴
     envOverride: {
       SESSION_SECRET: 'test-session-secret-0123456789abcdef',
       GITHUB_REPO_OWNER: 'AdgaiWalker',
-      GITHUB_REPO_NAME: 'deepseek-bot-guide',
+      GITHUB_REPO_NAME: 'make-ai-work-for-you',
       STUDIO_ORIGIN: 'https://studio.goodloop.si',
     },
   });

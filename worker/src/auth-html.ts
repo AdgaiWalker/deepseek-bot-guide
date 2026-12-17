@@ -32,7 +32,7 @@ export function resolveEnv(
   return {
     ...merged,
     GITHUB_REPO_OWNER: merged.GITHUB_REPO_OWNER || 'AdgaiWalker',
-    GITHUB_REPO_NAME: merged.GITHUB_REPO_NAME || 'deepseek-bot-guide',
+    GITHUB_REPO_NAME: merged.GITHUB_REPO_NAME || 'make-ai-work-for-you',
     GITHUB_BRANCH: merged.GITHUB_BRANCH || 'main',
     STUDIO_ORIGIN: (merged.STUDIO_ORIGIN || 'https://studio.goodloop.si').replace(/\/+$/, ''),
     SESSION_SECRET:

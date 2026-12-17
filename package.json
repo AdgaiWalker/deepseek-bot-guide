@@ -17,7 +17,7 @@
     "bench:web": "node bench/web.mjs",
     "test:browser": "playwright test",
     "test:writing": "node tests/writing.mjs",
-    "verify": "pnpm --filter . run --parallel '/^(typecheck|test|prove|build)$/' && pnpm --filter '!deepseek-bot-guide' run '/^(typecheck|test|build)$/' && pnpm verify:site",
+    "verify": "pnpm --filter . run --parallel '/^(typecheck|test|build)$/' && pnpm prove && pnpm --filter '!deepseek-bot-guide' run '/^(typecheck|test|build)$/' && pnpm verify:site",
     "verify:site": "node scripts/verify-site.mjs",
     "river:check": "node scripts/river-check.mts"
   },

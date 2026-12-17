@@ -25,6 +25,7 @@ import {
   updateFrontmatterFields,
 } from './lib/milkdown-markdown.ts';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
+import {StreamsInboxView} from './views/StreamsInboxView.tsx';
 import {previewMarked, TreeDocsView} from './views/TreeDocsView.tsx';
 import {
   canLeaveGroup,
@@ -590,5 +591,65 @@ describe('Goodloop Studio Milkdown 往返护栏、单回车换行与切换防丢
       expect(reparsed.title).toBe(trickyTitle);
       expect(reparsed.editorBody.trim()).toBe('正文内容。');
     }
+  });
+});
+
+describe('Goodloop Studio 交互墓碑防回退守卫 (TB-02 / TB-03 / TB-04)', () => {
+  it('TB-03：未登录态主入口 #studio-primary-cta 始终可点击', async () => {
+    setStoredSessionToken(null);
+    const {container} = render(<App />);
+    await waitFor(() => {
+      const cta = container.querySelector('#studio-primary-cta') as HTMLButtonElement | null;
+      expect(cta).not.toBeNull();
+      expect(cta?.disabled).toBe(false);
+    });
+  });
+
+  it('TB-02 / TB-04：文档与水流视图静息态隐藏搜索与建档表单，且所有 .studio-form 声明 noValidate', async () => {
+    const getDocSpy = vi.spyOn(studioApi, 'getDoc').mockResolvedValue({
+      docId: 'first-task',
+      ext: '.md',
+      raw: '# 标题\n\n正文\n',
+      sha: 's1',
+      source: null,
+      sourcePublic: true,
+      hasMdxComponents: false,
+      protectedAnchors: [],
+    });
+    const scanSpy = vi.spyOn(studioApi, 'scanStreams').mockResolvedValue({
+      streams: [],
+      newItems: [],
+      updatedItems: [],
+      withdrawnItems: [],
+      errors: [],
+    });
+
+    const docsView = render(<TreeDocsView state={MOCK_STATE} onReload={vi.fn(async () => {})} onStatus={vi.fn()} />);
+    await waitFor(() => expect(getDocSpy).toHaveBeenCalled());
+
+    const docsSearch = docsView.container.querySelector('.inline-search') as HTMLElement | null;
+    const docsCreator = docsView.container.querySelector('.inline-creator') as HTMLElement | null;
+    expect(docsSearch?.hidden).toBe(true);
+    expect(docsCreator?.hidden).toBe(true);
+    for (const form of docsView.container.querySelectorAll('form.studio-form')) {
+      expect((form as HTMLFormElement).noValidate).toBe(true);
+    }
+    docsView.unmount();
+
+    const streamsView = render(
+      <StreamsInboxView state={MOCK_STATE} onReload={vi.fn(async () => {})} onSelectIngest={vi.fn()} onStatus={vi.fn()} />,
+    );
+    await waitFor(() => expect(scanSpy).toHaveBeenCalled());
+
+    const streamsSearch = streamsView.container.querySelector('.inline-search') as HTMLElement | null;
+    const streamsDrawer = streamsView.container.querySelector('.streams-drawer') as HTMLElement | null;
+    expect(streamsSearch?.hidden).toBe(true);
+    expect(streamsDrawer?.hidden).toBe(true);
+    for (const form of streamsView.container.querySelectorAll('form.studio-form')) {
+      expect((form as HTMLFormElement).noValidate).toBe(true);
+    }
+
+    getDocSpy.mockRestore();
+    scanSpy.mockRestore();
   });
 });

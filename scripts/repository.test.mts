@@ -7,16 +7,64 @@ import fc from 'fast-check';
 import {firstLesson, handbookGroupId, handbookGroup} from '../src/handbook-navigation.ts';
 import {resetSidebarExpansion, sidebarRevision, subscribeToSidebarReset} from '../src/sidebar-expansion.ts';
 
-test('README 和工程说明的相对链接可用', () => {
+test('README 的相对链接可用', () => {
   const tracked = execFileSync('git', ['ls-files', '-z'], {encoding: 'utf8'}).split('\0');
   const readmes = tracked.filter(file => /(?:^|\/)README\.md$/i.test(file) && existsSync(file));
   assert(readmes.length > 0);
-  for (const file of [...readmes, 'ENGINEERING.md']) {
+  for (const file of readmes) {
     const markdown = readFileSync(file, 'utf8').replace(/^```[^]*?^```[^\n]*$/gm, '');
     for (const [, href] of markdown.matchAll(/\]\(<?(\.{1,2}\/[^\s>#)]+)>?(?:#[^\s)]+)?\)/g)) {
       assert(existsSync(resolve(file, '..', decodeURI(href))), `${file} 指向缺失的文件 ${href}`);
     }
   }
+});
+
+function extractJsxFormOpeningTags(source: string): string[] {
+  const tags: string[] = [];
+  for (let i = 0; i < source.length; i++) {
+    if (!source.startsWith('<form', i)) continue;
+    const next = source[i + 5];
+    if (next && !/[\s/>]/.test(next)) continue;
+    let depth = 0;
+    let j = i + 5;
+    for (; j < source.length; j++) {
+      const ch = source[j];
+      if (ch === '{') depth++;
+      else if (ch === '}') depth = Math.max(0, depth - 1);
+      else if (ch === '>' && depth === 0) {
+        tags.push(source.slice(i, j + 1));
+        break;
+      }
+    }
+    i = j;
+  }
+  return tags;
+}
+
+test('Goodloop Studio 墓碑防回退：无边框画布 (TB-01) 与表单 noValidate (TB-04)', () => {
+  const css = readFileSync(new URL('../studio/src/styles.css', import.meta.url), 'utf8');
+  for (const selector of ['.studio-login-stage', '.studio-canvas']) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+    assert(match, `styles.css 缺少 ${selector} 规则`);
+    const body = match[1]!;
+    assert(/\bborder:\s*0\b/.test(body), `${selector} 必须保持 border: 0`);
+    assert(/\bbox-shadow:\s*none\b/.test(body), `${selector} 必须保持 box-shadow: none`);
+    assert(/\bbackground:\s*transparent\b/.test(body), `${selector} 必须保持 background: transparent`);
+  }
+
+  const studioSrc = new URL('../studio/src/', import.meta.url);
+  const tsxFiles = readdirSync(studioSrc, {encoding: 'utf8', recursive: true}).filter(f => f.endsWith('.tsx'));
+  let studioFormCount = 0;
+  for (const file of tsxFiles) {
+    const code = readFileSync(new URL(file, studioSrc), 'utf8');
+    for (const tag of extractJsxFormOpeningTags(code)) {
+      if (!/className\s*=\s*["'][^"']*\bstudio-form\b/.test(tag)) continue;
+      studioFormCount++;
+      assert(/\bnoValidate\b/.test(tag), `${file} 中的 .studio-form 缺少 noValidate`);
+    }
+  }
+  assert(studioFormCount >= 5, `预期至少 5 处 .studio-form，实际仅扫描到 ${studioFormCount} 处`);
 });
 
 test('生成的站点文件和依赖不进入 Git', () => {

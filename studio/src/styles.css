@@ -1035,10 +1035,10 @@ input.editor-title-input {
   border: 0;
   border-bottom: var(--ux-ring-hairline) solid var(--ux-border-subtle);
   border-radius: var(--ux-radius-outer) var(--ux-radius-outer) 0 0;
-  padding: 20px 26px 14px;
-  font-size: 24px;
+  padding: 28px clamp(24px, 12%, 88px) 16px;
+  font-size: 26px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: var(--ink);
   background: transparent;
   outline: none;
@@ -1054,7 +1054,7 @@ input.editor-title-input:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 26px;
+  padding: 8px clamp(24px, 12%, 88px);
   border-bottom: var(--ux-ring-hairline) solid var(--ux-border-subtle);
   background: color-mix(in srgb, var(--surface-hover) 45%, var(--bg));
   font-size: 12.5px;
@@ -1107,7 +1107,7 @@ input.editor-title-input:focus-visible {
 }
 
 .editor-sheet-preview {
-  padding: 20px 26px 48px;
+  padding: 24px clamp(24px, 12%, 88px) 56px;
   min-height: calc(100dvh - 280px);
 }
 
@@ -1149,10 +1149,10 @@ input.editor-title-input:focus-visible {
 }
 
 .walker-crepe .milkdown .ProseMirror {
-  padding: 18px 26px 96px;
+  padding: 22px clamp(24px, 12%, 88px) 108px;
   min-height: calc(100dvh - 280px);
-  font-size: 15px;
-  line-height: 1.8;
+  font-size: 15.5px;
+  line-height: 1.85;
   outline: none;
 }
 

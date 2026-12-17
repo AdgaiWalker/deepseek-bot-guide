@@ -876,12 +876,11 @@ export function TreeDocsView({
           </div>
         ) : (
           <>
-            {/* 顶部精简操作栏（对齐个人博客 ContentEditorHeader） */}
+            {/* 顶部极简动作栏：此刻没用的（单篇排序/原始文件名）默认隐形 */}
             <div className="editor-bar">
-              <div className="row" style={{gap: 8}}>
-                <span className="muted mono">{docDetail.docId}{docDetail.ext}</span>
-                {docLoc ? (
-                  <div className="row" style={{gap: 2}}>
+              <div className="row" style={{gap: 4}}>
+                {docLoc && docLoc.totalInGroup > 1 ? (
+                  <>
                     <button
                       type="button"
                       className="btn btn-icon ux-btn-squish"
@@ -902,7 +901,7 @@ export function TreeDocsView({
                     >
                       <ArrowDown size={14} aria-hidden="true" />
                     </button>
-                  </div>
+                  </>
                 ) : null}
               </div>
 
@@ -1087,8 +1086,17 @@ export function TreeDocsView({
               <div className="diag-bar err" role="alert" data-testid="anchor-health-badge">
                 <span className="row">
                   <AlertTriangle size={14} aria-hidden="true" />
-                  缺失受保护锚点：{anchorCheck.missing.join('、')}
+                  系统锚点缺失（{anchorCheck.missing.join('、')}）
                 </span>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{minBlockSize: 28, padding: '3px 10px', fontSize: 12.5}}
+                  onClick={() => setDraftText(docDetail.raw)}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  一键恢复
+                </button>
               </div>
             ) : null}
 
@@ -1143,13 +1151,12 @@ export function TreeDocsView({
                       }
                     />
                     <div className="editor-meta-strip">
-                      {docLoc ? (
+                      {docLoc && docCanLeave ? (
                         <select
                           className="meta-pill-select"
                           aria-label="所属分组"
                           value={docLoc.groupId}
-                          disabled={saving || !docCanLeave}
-                          title={!docCanLeave ? '顶层栏目至少需保留 1 篇文档，无法移出' : '调整所属分组'}
+                          disabled={saving}
                           onChange={e => void handleMoveGroup(e.target.value)}
                         >
                           {groups.map(g => (
@@ -1160,7 +1167,7 @@ export function TreeDocsView({
                         </select>
                       ) : null}
 
-                      {editableDoc.hasFrontmatter ? (
+                      {editableDoc.hasFrontmatter && (editableDoc.fields.stage || editableDoc.fields.kind || editableDoc.fields.status) ? (
                         <>
                           <select
                             className="meta-pill-select"
@@ -1208,19 +1215,8 @@ export function TreeDocsView({
                         }
                       >
                         <Eye size={13} aria-hidden="true" />
-                        <span>预览</span>
+                        <span>{viewMode === 'preview' ? '返回编辑' : '预览'}</span>
                       </button>
-
-                      {canUseWysiwyg ? (
-                        <button
-                          type="button"
-                          className={`editor-pill-btn ${viewMode === 'source' ? 'is-active' : ''}`}
-                          onClick={() => setViewMode(m => (m === 'source' ? 'wysiwyg' : 'source'))}
-                        >
-                          <Code2 size={13} aria-hidden="true" />
-                          <span>{viewMode === 'source' ? '画布' : '源码'}</span>
-                        </button>
-                      ) : null}
                     </div>
                   </>
                 ) : null}

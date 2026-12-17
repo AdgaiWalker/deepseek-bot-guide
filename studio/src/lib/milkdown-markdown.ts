@@ -4,7 +4,8 @@
  * - 保护裸 URL（如 https://goodloop.si）不被转义为 https\://
  * - 豁免围栏代码块（含 ```prompt title="..."）与行内反引号内的原始文本
  * - 拆分与回拼 YAML frontmatter，保留未在表单中展示的既有字段
- * - 对仅含顶部 import + <CopyPage> 壳层的 .mdx 文档（如 handbook.mdx），剥离壳层让正文直接进入 Milkdown 所见即所得画布
+ * - 自动剥离 .mdx 的顶部壳层（import + <CopyPage>）与尾部系统区块（<ContentLog /> + 受保护锚点 + <KnowledgeLinks />），
+ *   让复杂由系统承载，用户在画布里只写纯 Markdown 正文，永不因误删系统组件或锚点被拦截。
  */
 
 const FENCE_RE = /^(\s*)(`{3,}|~{3,})/;
@@ -156,6 +157,14 @@ export function updateFrontmatterFields(
   return joinFrontmatter(nextBlock, body);
 }
 
+function isMdxLine(line: string): boolean {
+  return (
+    /^\s*(?:import|export)\s+/.test(line) ||
+    /<[A-Z][A-Za-z0-9]*(?:\s|\/?>)/.test(line) ||
+    /\{\/\*[\s\S]*?\*\/\}/.test(line)
+  );
+}
+
 function bodyContainsMdxSyntax(body: string): boolean {
   let inFence = false;
   for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
@@ -164,11 +173,32 @@ function bodyContainsMdxSyntax(body: string): boolean {
       continue;
     }
     if (inFence) continue;
-    if (/^\s*(?:import|export)\s+/.test(line)) return true;
-    if (/<[A-Z][A-Za-z0-9]*(?:\s|\/?>)/.test(line)) return true;
-    if (/\{\/\*[\s\S]*?\*\/\}/.test(line)) return true;
+    if (isMdxLine(line)) return true;
   }
   return false;
+}
+
+/**
+ * 在 .mdx 正文中找到首个系统组件/受保护锚点起始行，将其及后续内容作为系统托管尾部（suffix）保护起来，
+ * 让用户只在画布中编辑上方的纯 Markdown 导语/正文。
+ */
+function splitTrailingMdxSystemBlock(body: string): {prose: string; suffix: string} {
+  const lines = body.replace(/\r\n?/g, '\n').split('\n');
+  let inFence = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (FENCE_RE.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (isMdxLine(line)) {
+      const prose = lines.slice(0, i).join('\n').trimEnd();
+      const suffix = lines.slice(i).join('\n').replace(/^\n+/, '');
+      return {prose, suffix};
+    }
+  }
+  return {prose: body, suffix: ''};
 }
 
 export interface EditableDocumentParts {
@@ -177,8 +207,10 @@ export interface EditableDocumentParts {
   hasFrontmatter: boolean;
   /** 可直接交由 Milkdown 所见即所得画布编辑的纯 Markdown 正文 */
   editorBody: string;
-  /** 正文前方的壳层（frontmatter、顶部 # 标题，或简单 .mdx 的 import + <CopyPage>） */
+  /** 正文前方的系统壳层（frontmatter、顶部 # 标题，或 .mdx 的 import + <CopyPage>） */
   prefix: string;
+  /** 正文后方的系统托管区块（如 <ContentLog />、受保护锚点、知识链接组件），保存时自动无损拼回 */
+  suffix: string;
   /** 是否允许进入 Milkdown 所见即所得画布 */
   canUseWysiwyg: boolean;
 }
@@ -194,9 +226,14 @@ export function splitEditableDocument(raw: string, ext: '.md' | '.mdx'): Editabl
       const restBody = body.slice(shell.length).replace(/^\n+/, '');
       const h1InShell = shell.match(/^#[ \t]+(.+?)[ \t]*$/m)?.[1]?.trim() ?? '';
       const title = fields.title || h1InShell;
-      const canUseWysiwyg = !bodyContainsMdxSyntax(restBody);
       const prefix = frontmatterBlock ? `${frontmatterBlock}\n${shell}` : shell;
-      return {title, fields, hasFrontmatter, editorBody: restBody, prefix, canUseWysiwyg};
+
+      if (!bodyContainsMdxSyntax(restBody)) {
+        return {title, fields, hasFrontmatter, editorBody: restBody, prefix, suffix: '', canUseWysiwyg: true};
+      }
+      // 将尾部系统组件与受保护锚点托管至 suffix，让正文导语直接进 Milkdown，系统自动承压
+      const {prose, suffix} = splitTrailingMdxSystemBlock(restBody);
+      return {title, fields, hasFrontmatter, editorBody: prose, prefix, suffix, canUseWysiwyg: true};
     }
     const h1 = body.match(/^#[ \t]+(.+?)[ \t]*$/m)?.[1]?.trim() ?? '';
     return {
@@ -205,11 +242,12 @@ export function splitEditableDocument(raw: string, ext: '.md' | '.mdx'): Editabl
       hasFrontmatter,
       editorBody: body,
       prefix: frontmatterBlock,
+      suffix: '',
       canUseWysiwyg: !bodyContainsMdxSyntax(body),
     };
   }
 
-  // .md: 如果无 frontmatter 或正文以 `# 标题` 开头，把首行 H1 提取到顶部大标题输入框，避免画布里重复出现两遍标题
+  // .md: 将首行 # H1 映射到顶部大标题输入框，避免画布里重复出现两遍标题
   const h1Match = body.match(LEADING_H1_RE);
   if (h1Match?.[1]) {
     const h1Title = h1Match[1].trim();
@@ -217,7 +255,7 @@ export function splitEditableDocument(raw: string, ext: '.md' | '.mdx'): Editabl
     const title = fields.title || h1Title;
     const h1Prefix = `# ${title}\n\n`;
     const prefix = frontmatterBlock ? `${frontmatterBlock}\n${h1Prefix}` : h1Prefix;
-    return {title, fields, hasFrontmatter, editorBody: restBody, prefix, canUseWysiwyg: true};
+    return {title, fields, hasFrontmatter, editorBody: restBody, prefix, suffix: '', canUseWysiwyg: true};
   }
 
   return {
@@ -226,18 +264,25 @@ export function splitEditableDocument(raw: string, ext: '.md' | '.mdx'): Editabl
     hasFrontmatter,
     editorBody: body,
     prefix: frontmatterBlock ? `${frontmatterBlock}\n` : '',
+    suffix: '',
     canUseWysiwyg: true,
   };
 }
 
 export function reassembleEditableDocument(parts: EditableDocumentParts, nextEditorBody: string): string {
-  const cleanBody = nextEditorBody.replace(/\r\n?/g, '\n').replace(/^\n+/, '');
-  if (!parts.prefix) {
-    return cleanBody.endsWith('\n') || !cleanBody ? cleanBody : `${cleanBody}\n`;
+  const cleanBody = nextEditorBody.replace(/\r\n?/g, '\n').trim();
+  const segments: string[] = [];
+  if (parts.prefix.trim()) {
+    segments.push(parts.prefix.replace(/\n+$/, ''));
   }
-  const prefix = parts.prefix.endsWith('\n') ? parts.prefix : `${parts.prefix}\n`;
-  if (!cleanBody) return prefix;
-  return `${prefix}${cleanBody.endsWith('\n') ? cleanBody : `${cleanBody}\n`}`;
+  if (cleanBody) {
+    segments.push(cleanBody);
+  }
+  if (parts.suffix.trim()) {
+    segments.push(parts.suffix.replace(/^\n+|\n+$/g, ''));
+  }
+  if (segments.length === 0) return '';
+  return `${segments.join('\n\n')}\n`;
 }
 
 export function updateDocumentTitle(raw: string, ext: '.md' | '.mdx', nextTitle: string): string {
@@ -249,7 +294,6 @@ export function updateDocumentTitle(raw: string, ext: '.md' | '.mdx', nextTitle:
     updated = updateFrontmatterFields(updated, {title: cleanTitle});
   }
 
-  // 同步更新正文中的主 H1（包含 <CopyPage> 内的 # 标题，或无 frontmatter 时的首行 # 标题）
   const splitAfter = splitFrontmatter(updated);
   if (ext === '.mdx') {
     const shellMatch = splitAfter.body.match(MDX_SIMPLE_SHELL_RE);

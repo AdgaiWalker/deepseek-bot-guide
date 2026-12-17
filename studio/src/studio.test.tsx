@@ -500,7 +500,11 @@ describe('Goodloop Studio Milkdown 往返护栏、单回车换行与切换防丢
       '<ContentLog />',
       '',
     ].join('\n');
-    expect(splitEditableDocument(logMdx, '.mdx').canUseWysiwyg).toBe(false);
+    const logParts = splitEditableDocument(logMdx, '.mdx');
+    expect(logParts.canUseWysiwyg).toBe(true);
+    const logReassembled = reassembleEditableDocument(logParts, '');
+    expect(logReassembled).toContain('<ContentLog />');
+    expect(logReassembled).toContain("import ContentLog from '@site/src/components/ContentLog';");
 
     const infoMd = '# 信息\n\n拟建设子栏。\n';
     const info = splitEditableDocument(infoMd, '.md');

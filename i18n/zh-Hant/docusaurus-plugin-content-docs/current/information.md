@@ -8,7 +8,3 @@
 | 使用程式碼倉庫或讓 Bot 接收任務 | 按需要準備郵箱、GitHub 賬戶，或給 Bot 建立獨立身份。 |
 | 接入收費模型 | 查清 API 額度、訂閱的可用範圍和用量上限。 |
 | 讓 Bot 常駐或遠端訪問 | 按任務選擇雲主機或 VPS，另看 VPN、域名、金鑰管理和備份。 |
-
-## 團隊預設 Agent 預設 {#team-agent-preset}
-
-在 DS Bot v0.4.7 的「設定 → 通用 → 新建 Bot」檢查 Agent 預設。顯式選擇 DS Bot 預設與沿用團隊預設是不同的選項。適用條件和證據見 [v0.4.7 更新](./log.mdx#team-agent-preset)。

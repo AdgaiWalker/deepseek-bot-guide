@@ -32,4 +32,4 @@ DS Bot v0.4.7「团队默认 Agent 预设」的双向查询样本。
 
 ## 工具 · Agent 预设对照检查
 
-[Agent 预设对照检查](../docs/tools.md#verify-agent-preset) · [重新采集上游读回](./capture-readback.mts)
+[Agent 预设对照检查](../docs/tools.md) · [重新采集上游读回](./capture-readback.mts)

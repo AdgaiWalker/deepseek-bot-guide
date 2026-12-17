@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {translate} from '@docusaurus/Translate';
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import useBrokenLinks from '@docusaurus/useBrokenLinks';
 import Layout from '@theme/Layout';
 import type {mountPortrait} from '../components/World/portrait';
 import {useGreeting} from '../components/World/useGreeting';
@@ -43,6 +44,7 @@ function Loop() {
 }
 
 export default function About() {
+  useBrokenLinks().collectAnchor('license');
   const code = useBaseUrl('/img/diybot-wechat.png');
   return (
     <Layout title={translate({message: '关于 Goodloop'})} description={invitation} noFooter>
@@ -65,6 +67,23 @@ export default function About() {
             <a href={`/${RIVER_MANIFEST_PATH}`} target="_blank" rel="noopener noreferrer">
               {translate({id: 'about.streams.protocol', message: '开放协议'})}
             </a>
+          </aside>
+          <aside id="license" className={s.license} aria-label={translate({id: 'doc.license.aria', message: '版权与授权声明'})}>
+            <p>
+              {translate({id: 'doc.license.prefix', message: '本作品采用 '})}
+              <a
+                href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+                target="_blank"
+                rel="license noopener noreferrer">
+                CC BY-NC-SA 4.0
+              </a>
+              {translate({id: 'doc.license.suffix', message: ' 许可协议。'})}
+              {translate({
+                id: 'doc.license.grant',
+                message:
+                  '附加商业授权：我倡导知识的公开流动，本人在此向所有人免费开放本作品的商业使用授权，只需保留署名与原文出处；如被用于欺诈、冒充原作者或恶意侵权，本人保留终止该商业授权的权利。',
+              })}
+            </p>
           </aside>
         </article>
         <figure className={s.contact} aria-label={translate({message: '加入 DIYBOT 微信群'})}>

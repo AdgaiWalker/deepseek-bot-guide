@@ -1,3 +1,4 @@
+import Link from '@docusaurus/Link';
 import {translate} from '@docusaurus/Translate';
 import FooterCopyright from '@theme-original/Footer/Copyright';
 import type {Props} from '@theme/Footer/Copyright';
@@ -14,6 +15,10 @@ export default function FooterCopyrightWrapper(props: Props) {
         rel="license noopener noreferrer">
         CC BY-NC-SA 4.0
       </a>
+      <span className="footer__sep-static" aria-hidden="true">·</span>
+      <Link to="/about#license">
+        {translate({id: 'footer.commercialGrant', message: '免费商业授权'})}
+      </Link>
       <span className="footer__sep" aria-hidden="true">·</span>
       <button
         type="button"

@@ -65,6 +65,24 @@
   text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
 }
 .streams a:hover {color: var(--ifm-link-color); text-decoration-color: currentColor;}
+.license {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: var(--gl-line);
+  color: var(--gl-muted);
+}
+.license p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.75;
+}
+.license a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, currentColor 36%, transparent);
+}
+.license a:hover {color: var(--ifm-link-color); text-decoration-color: currentColor;}
 .intro p {
   font-size: clamp(1.1rem, 1.42vw, 1.35rem);
   line-height: 1.65;

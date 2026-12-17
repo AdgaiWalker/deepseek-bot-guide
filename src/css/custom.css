@@ -229,23 +229,6 @@ body:has(dialog[open]) {overflow: hidden;}
   text-underline-offset: 0.2em;
 }
 
-.doc-license {
-  margin-block: 0.5rem 0.5rem;
-  padding-block-start: 1rem;
-  border-top: var(--gl-line);
-  font-size: 0.84rem;
-  line-height: 1.7;
-  color: var(--gl-muted);
-}
-.doc-license p {margin: 0;}
-.doc-license a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.22em;
-  text-decoration-color: color-mix(in srgb, currentColor 36%, transparent);
-}
-.doc-license a:hover {color: var(--ifm-link-color); text-decoration-color: currentColor;}
-
 html.docs-doc-page {scrollbar-gutter: stable;}
 .docs-doc-page main > .container {padding-inline: 1.25rem;}
 

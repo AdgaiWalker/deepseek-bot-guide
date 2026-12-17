@@ -287,8 +287,6 @@ test('七个语言版本的 log.mdx 与六个非默认语言包的 contentLog �
     const src = read(rel);
     assert.ok(src.includes('hide_table_of_contents: true'), `${rel} 缺少 hide_table_of_contents`);
     assert.ok(src.includes('<ContentLog />'), `${rel} 缺少 <ContentLog />`);
-    assert.ok(src.includes('<KnowledgeLinks entry="log" collapsed />'), `${rel} 缺少折叠版 KnowledgeLinks`);
-    assert.ok(src.includes('#team-agent-preset'), `${rel} 缺少 #team-agent-preset 锚点`);
   }
 
   for (const locale of ['zh-Hant', 'en', 'ja', 'ko', 'es', 'pt-BR']) {

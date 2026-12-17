@@ -7,7 +7,6 @@ export const PROTECTED_ANCHORS: Readonly<Record<string, readonly string[]>> = {
   'first-task': ['#assign', '#review', '#tools', '#transfer'],
   install: ['#download', '#configure', '#verify'],
   advanced: ['#review-handoff'],
-  log: ['#team-agent-preset'],
 };
 
 export interface MdxSyntaxError {

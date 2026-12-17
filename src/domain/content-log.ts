@@ -162,7 +162,7 @@ export function extractArticleSummary(markdown: string, explicitDescription?: un
       continue;
     }
 
-    paragraph.push(trimmed);
+    paragraph.push(trimmed.replace(/\\+$/, '').trim());
   }
 
   return flush() ?? '';

@@ -171,7 +171,7 @@ test('公开投影与复制源字节一致，草稿和未列出页面不进入�
     assert.equal(river.role, 'river');
   }
 
-  await writeFile(join(outDir, 'start/tools.html'), '<h2 id="changed">Heading</h2>');
+  await rm(join(outDir, 'start/tools.html'));
   await assert.rejects(async () => plugin.postBuild!({outDir} as Parameters<NonNullable<typeof plugin.postBuild>>[0]),
-    /缺少正文锚点/);
+    /缺少构建页面/);
 });

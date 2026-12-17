@@ -693,3 +693,37 @@ test('worker: 并发 baseSha 冲突拦截(409)、create_doc 防重名(409)、del
   assert(removed.includes('docs/extra-tool.md'));
   assert(removed.includes('i18n/en/docusaurus-plugin-content-docs/current/extra-tool.md'));
 });
+
+test('worker: /api/repo/upload-image 校验图片 MIME 并以 base64 提交到 static/img/uploads/', async () => {
+  const {gateway, calls} = makeMockGateway({canPush: true, login: 'AdgaiWalker'});
+  const app = createStudioApp({
+    gateway,
+    envOverride: {SESSION_SECRET: TEST_SECRET, DEV_AUTH_ENABLED: 'true', GITHUB_REPO_OWNER: 'AdgaiWalker'},
+  });
+  const token = await sealSession(
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 'owner-tok', canPush: true},
+    TEST_SECRET,
+  );
+
+  // 非法 MIME 拒绝
+  const rBad = await app.request('/api/repo/upload-image', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({mimeType: 'application/pdf', base64: 'AAAA'}),
+  });
+  assert.equal(rBad.status, 400);
+
+  // 合法 PNG 成功提交 base64
+  const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+  const rOk = await app.request('/api/repo/upload-image', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({mimeType: 'image/png', base64: tinyPng}),
+  });
+  assert.equal(rOk.status, 200);
+  const data = (await rOk.json()) as {url: string; path: string};
+  assert.match(data.url, /^\/img\/uploads\/\d{6}\/\d+-[a-z0-9]+\.png$/);
+  assert.match(data.path, /^static\/img\/uploads\//);
+  assert.equal(calls.at(-1)?.plan.upsert[0]?.encoding, 'base64');
+  assert.equal(calls.at(-1)?.plan.upsert[0]?.content, tinyPng);
+});

@@ -24,7 +24,14 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import {StudioApiError, studioApi, type StudioDocDetail, type StudioRepoState} from '../api.ts';
+import {
+  registerUploadedImagePreview,
+  resolveStudioImagePreviewUrl,
+  StudioApiError,
+  studioApi,
+  type StudioDocDetail,
+  type StudioRepoState,
+} from '../api.ts';
 import {CodeEditor} from '../components/CodeEditor.tsx';
 import {
   buildDocTemplate,
@@ -89,6 +96,11 @@ previewMarked.use({
         return `<section class="preview-prompt"><header class="preview-prompt-head"><span>${escapeHtml(label)}</span><span class="preview-prompt-badge">可复制提示词</span></header><pre class="preview-prompt-body"><code>${escapeHtml(text)}</code></pre></section>\n`;
       }
       return false;
+    },
+    image({href, title, text}) {
+      const resolved = resolveStudioImagePreviewUrl(href ?? '');
+      const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+      return `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(text ?? '')}"${titleAttr} style="max-width:100%;border-radius:8px;" />`;
     },
   },
 });
@@ -451,23 +463,26 @@ export function TreeDocsView({
   const handleCreateDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = newDocTitle.trim();
-    const slug = newDocSlug
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
     if (!title) {
       setInvalidField('title');
       setFormError('请输入页面标题');
       titleInputRef.current?.focus();
       return;
     }
-    if (!slug) {
-      setInvalidField('slug');
-      setFormError('请输入合法英文 slug（字母、数字与连字符）');
-      slugInputRef.current?.focus();
-      return;
-    }
+    const manualSlug = newDocSlug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const titleAscii = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24);
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const rand = Math.random().toString(36).slice(2, 6);
+    const slug = manualSlug || (titleAscii ? `${titleAscii}-${rand}` : `p-${stamp}-${rand}`);
     setFormError(null);
     setInvalidField(null);
     setSaving(true);
@@ -550,6 +565,34 @@ export function TreeDocsView({
       reportMutateError(err, '删除失败');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUploadImage = async (file: File): Promise<string> => {
+    onStatus({tone: 'ok', text: `正在上传图片 ${file.name || '截图'}…`});
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = typeof reader.result === 'string' ? reader.result : '';
+          const idx = result.indexOf(',');
+          resolve(idx >= 0 ? result.slice(idx + 1) : result);
+        };
+        reader.onerror = () => reject(new Error('读取图片失败'));
+        reader.readAsDataURL(file);
+      });
+      const res = await studioApi.uploadImage({
+        filename: file.name,
+        mimeType: file.type || 'image/png',
+        base64,
+      });
+      registerUploadedImagePreview(res.url, URL.createObjectURL(file));
+      onStatus({tone: 'ok', text: '图片已上传并插入正文'});
+      await onReload();
+      return res.url;
+    } catch (err) {
+      onStatus({tone: 'err', text: err instanceof Error ? err.message : '图片上传失败'});
+      throw err;
     }
   };
 
@@ -669,7 +712,7 @@ export function TreeDocsView({
               <input
                 ref={slugInputRef}
                 className="input mono"
-                placeholder="slug"
+                placeholder="英文 slug（可留空自动生成）"
                 aria-label="页面 slug"
                 aria-invalid={invalidField === 'slug' || undefined}
                 aria-describedby={invalidField === 'slug' && formError ? formErrorId : undefined}
@@ -1240,6 +1283,7 @@ export function TreeDocsView({
                       value={editableDoc.editorBody}
                       onChange={nextBody => setDraftText(reassembleEditableDocument(editableDoc, nextBody))}
                       onSave={() => void handleSave()}
+                      onUploadImage={handleUploadImage}
                       ariaLabel={`${editableDoc.title || docDetail.docId} 正文`}
                     />
                   </Suspense>

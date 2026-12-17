@@ -8,7 +8,6 @@ export const PROTECTED_ANCHORS: Readonly<Record<string, readonly string[]>> = {
   install: ['#download', '#configure', '#verify'],
   advanced: ['#review-handoff'],
   log: ['#team-agent-preset'],
-  tools: ['#verify-agent-preset'],
 };
 
 export interface MdxSyntaxError {

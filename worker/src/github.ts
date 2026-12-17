@@ -34,7 +34,7 @@ export interface RepoDocDetail {
 }
 
 export interface AtomicMutationFiles {
-  upsert: Array<{path: string; content: string}>;
+  upsert: Array<{path: string; content: string; encoding?: 'utf-8' | 'base64'}>;
   remove?: string[];
   message: string;
   prTitle?: string;
@@ -281,12 +281,13 @@ export class GitHubRepoGateway implements RepoGateway {
 
     const treeEntries: Array<{path: string; mode: '100644'; type: 'blob'; sha: string | null}> = [];
     for (const file of plan.upsert) {
+      const blobContent = file.encoding === 'base64' ? file.content : encodeUtf8Base64(file.content);
       const blob = await this.gh<{sha: string}>(
         token,
         `/repos/${targetOwner}/${targetRepo}/git/blobs`,
         {
           method: 'POST',
-          body: JSON.stringify({content: encodeUtf8Base64(file.content), encoding: 'base64'}),
+          body: JSON.stringify({content: blobContent, encoding: 'base64'}),
         },
       );
       treeEntries.push({path: file.path, mode: '100644', type: 'blob', sha: blob.sha});

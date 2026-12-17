@@ -1068,5 +1068,54 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     return c.json({code: 'unknown-action', message: `不支持的写入动作：${action}`}, 400);
   });
 
+  // 9. POST /api/repo/upload-image (zero-friction Cmd+V / drag-drop image upload to static/img/uploads/)
+  const IMAGE_MIME_EXT: Record<string, string> = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'image/avif': 'avif',
+  };
+  app.post('/api/repo/upload-image', async c => {
+    const auth = await requireAuthorizedSession(c);
+    if (!auth.ok) return c.json({code: auth.code, message: auth.message}, auth.status);
+    const {session} = auth;
+    const body = (await c.req.json().catch(() => null)) as {
+      filename?: string;
+      mimeType?: string;
+      base64?: string;
+    } | null;
+    const mimeType = typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+    const ext = IMAGE_MIME_EXT[mimeType];
+    if (!ext) {
+      return c.json({code: 'unsupported-image-type', message: '仅支持 PNG / JPG / WebP / GIF / AVIF 图片'}, 400);
+    }
+    const rawBase64 = typeof body?.base64 === 'string' ? body.base64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '') : '';
+    if (!rawBase64 || !/^[A-Za-z0-9+/=]+$/.test(rawBase64)) {
+      return c.json({code: 'invalid-image-payload', message: '图片数据格式无效'}, 400);
+    }
+    const approxBytes = Math.floor((rawBase64.length * 3) / 4);
+    if (approxBytes > 5 * 1024 * 1024) {
+      return c.json({code: 'image-too-large', message: '单张图片不能超过 5 MB'}, 413);
+    }
+    const now = new Date();
+    const ym = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const rand = Math.random().toString(36).slice(2, 6);
+    const fileName = `${Date.now()}-${rand}.${ext}`;
+    const repoPath = `static/img/uploads/${ym}/${fileName}`;
+    const env = resolveEnv(c.env, options?.envOverride);
+    const gw = getGateway(env);
+    const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+      upsert: [{path: repoPath, content: rawBase64, encoding: 'base64'}],
+      message: `studio: 上传图片 ${fileName}`,
+    });
+    const publicUrl = `/img/uploads/${ym}/${fileName}`;
+    return c.json({
+      ...res,
+      path: repoPath,
+      url: publicUrl,
+    });
+  });
+
   return app;
 }

@@ -513,4 +513,43 @@ describe('Goodloop Studio Milkdown 往返护栏、单回车换行与切换防丢
     expect(info.editorBody.trim()).toBe('拟建设子栏。');
     expect(updateDocumentTitle(infoMd, '.md', '情报中心')).toContain('# 情报中心');
   });
+
+  it('新建页面留空 slug 时自动生成合法 slug，零摩擦直接创建', async () => {
+    const getDocSpy = vi.spyOn(studioApi, 'getDoc').mockResolvedValue({
+      docId: 'first-task',
+      ext: '.md',
+      raw: '# 标题\n\n正文\n',
+      sha: 's1',
+      source: null,
+      sourcePublic: true,
+      hasMdxComponents: false,
+      protectedAnchors: [],
+    });
+    const mutateSpy = vi.spyOn(studioApi, 'mutate').mockResolvedValue({
+      mode: 'commit',
+      commitSha: '9999999',
+      checksUrl: 'https://github.com/AdgaiWalker/deepseek-bot-guide/actions',
+    });
+
+    render(<TreeDocsView state={MOCK_STATE} onReload={vi.fn(async () => {})} onStatus={vi.fn()} />);
+    await waitFor(() => expect(getDocSpy).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', {name: '新建页面'}));
+    fireEvent.change(screen.getByLabelText('页面标题'), {target: {value: '灵感随手记'}});
+    fireEvent.click(screen.getByRole('button', {name: '创建'}));
+
+    await waitFor(() => {
+      expect(mutateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          confirm: true,
+          action: 'create_doc',
+          title: '灵感随手记',
+          docId: expect.stringMatching(/^p-\d{8}-[a-z0-9]{4}$/),
+        }),
+      );
+    });
+
+    getDocSpy.mockRestore();
+    mutateSpy.mockRestore();
+  });
 });

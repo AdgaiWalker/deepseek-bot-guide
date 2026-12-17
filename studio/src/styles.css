@@ -1120,6 +1120,12 @@ input.editor-title-input:focus-visible {
 .walker-crepe {
   position: relative;
   min-height: calc(100dvh - 280px);
+  transition: box-shadow var(--ux-dur-snap) var(--ux-ease-out);
+}
+
+.walker-crepe.is-drop-active {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 0 0 var(--ux-radius-outer) var(--ux-radius-outer);
 }
 
 .walker-crepe .milkdown {
@@ -1185,6 +1191,14 @@ input.editor-title-input:focus-visible {
 .walker-crepe .milkdown .ProseMirror span[data-type="hardbreak"]::before {
   content: "\A";
   white-space: pre;
+}
+
+.walker-crepe .milkdown .ProseMirror .crepe-placeholder::before,
+.walker-crepe .milkdown .ProseMirror [data-placeholder]::before {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 @media (max-width: 900px) {

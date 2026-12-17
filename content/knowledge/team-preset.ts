@@ -18,8 +18,8 @@ export const teamPreset = {
     {id: 'update.ds-bot.team-agent-preset', kind: 'update', title: 'v0.4.7 团队默认 Agent 预设', docId: 'log', anchor: 'team-agent-preset'},
     {id: 'setting.team-agent-preset', kind: 'setting', title: '预设配置与适用条件', docId: 'information', anchor: ''},
     {id: 'bot.review', kind: 'bot_recipe', title: '复核 Bot 配方', docId: 'tools', anchor: ''},
-    {id: 'prompt.review-handoff', kind: 'prompt', title: '执行和复核的交接 Prompt', docId: 'tools', anchor: 'verify-agent-preset'},
-    {id: 'tool.verify-agent-preset', kind: 'tool', title: 'Agent 预设对照检查', docId: 'tools', anchor: 'verify-agent-preset'},
+    {id: 'prompt.review-handoff', kind: 'prompt', title: '执行和复核的交接 Prompt', docId: 'tools', anchor: ''},
+    {id: 'tool.verify-agent-preset', kind: 'tool', title: 'Agent 预设对照检查', docId: 'tools', anchor: ''},
   ],
   relations: [
     {id: 'team-preset-release', kind: 'introduces', from: 'update.ds-bot.team-agent-preset', to: 'setting.team-agent-preset'},

@@ -183,4 +183,24 @@ export const studioApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  uploadImage: (payload: {filename?: string; mimeType: string; base64: string}) =>
+    apiFetch<MutateResponse & {path: string; url: string}>('/api/repo/upload-image', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
+
+const localUploadedImagePreview = new Map<string, string>();
+
+export function registerUploadedImagePreview(publicUrl: string, objectUrl: string): void {
+  localUploadedImagePreview.set(publicUrl, objectUrl);
+}
+
+export function resolveStudioImagePreviewUrl(url: string): string {
+  const cached = localUploadedImagePreview.get(url);
+  if (cached) return cached;
+  if (url.startsWith('/img/')) {
+    return 'https://goodloop.si' + url;
+  }
+  return url;
+}

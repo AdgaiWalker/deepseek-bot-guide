@@ -142,7 +142,11 @@ export class LocalSandboxRepoGateway implements RepoGateway {
     for (const file of plan.upsert) {
       const full = join(this.repoDir, file.path);
       await mkdir(dirname(full), {recursive: true});
-      await writeFile(full, file.content, 'utf8');
+      if (file.encoding === 'base64') {
+        await writeFile(full, Buffer.from(file.content, 'base64'));
+      } else {
+        await writeFile(full, file.content, 'utf8');
+      }
     }
     for (const rel of plan.remove ?? []) {
       await rm(join(this.repoDir, rel), {force: true});

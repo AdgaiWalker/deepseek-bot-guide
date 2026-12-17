@@ -430,21 +430,7 @@ body {
   margin-bottom: 10px;
 }
 
-.select-inline {
-  padding: 4px 8px;
-  min-block-size: 32px;
-  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
-  border-radius: var(--ux-radius-inner);
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 12.5px;
-  cursor: pointer;
-}
 
-.select-inline:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
 
 .tree-item {
   width: 100%;
@@ -505,35 +491,7 @@ body {
   margin: 0;
 }
 
-.segmented {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--ux-radius-inner);
-  background: var(--surface-hover);
-}
 
-.segmented-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  padding: 4px 9px;
-  min-block-size: 28px;
-  border-radius: calc(var(--ux-radius-inner) - 2px);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--ux-dur-snap) var(--ux-ease-snap), color var(--ux-dur-snap) var(--ux-ease-snap);
-}
-
-.segmented-btn.is-active {
-  background: var(--bg);
-  color: var(--ink);
-}
 
 /* Behavior-triggered inline creator & streams drawer */
 .inline-creator,

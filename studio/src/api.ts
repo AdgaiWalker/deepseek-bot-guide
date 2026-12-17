@@ -167,7 +167,10 @@ export const studioApi = {
     ),
   logout: () => apiFetch<void>('/api/auth/logout', {method: 'POST'}),
   getState: () => apiFetch<StudioRepoState>('/api/repo/state'),
-  getDoc: (docId: string) => apiFetch<StudioDocDetail>(`/api/repo/doc/${encodeURIComponent(docId)}`),
+  getDoc: (docId: string, ext?: '.md' | '.mdx') =>
+    apiFetch<StudioDocDetail>(
+      `/api/repo/doc/${encodeURIComponent(docId)}${ext ? `?ext=${encodeURIComponent(ext)}` : ''}`,
+    ),
   scanStreams: (manifestUrls?: string[]) =>
     apiFetch<StreamsScanResponse>('/api/streams/scan', {
       method: 'POST',

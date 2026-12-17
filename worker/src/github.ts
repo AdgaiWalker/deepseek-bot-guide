@@ -37,6 +37,8 @@ export interface AtomicMutationFiles {
   upsert: Array<{path: string; content: string; encoding?: 'utf-8' | 'base64'}>;
   remove?: string[];
   message: string;
+  /** 显式传入时执行严格 CAS 写入：禁止在 409/422 时静默 rebase 覆盖 */
+  expectedBaseSha?: string;
   prTitle?: string;
   prBody?: string;
 }
@@ -50,8 +52,10 @@ export interface MutationResult {
 
 export interface RepoGateway {
   getUserAndPermissions(accessToken: string): Promise<{login: string; avatarUrl: string; canPush: boolean}>;
+  getHeadSha?(accessToken: string): Promise<string>;
   getRepoState(accessToken: string): Promise<RepoStateSnapshot>;
-  getDoc(accessToken: string, docId: string): Promise<RepoDocDetail | null>;
+  getTreeOnly?(accessToken: string): Promise<Record<string, unknown>>;
+  getDoc(accessToken: string, docId: string, preferredExt?: '.md' | '.mdx'): Promise<RepoDocDetail | null>;
   commitOrPr(
     accessToken: string,
     canPush: boolean,
@@ -95,6 +99,15 @@ function decodeUtf8Base64(b64: string): string {
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
   return new TextDecoder().decode(bytes);
 }
+
+interface CachedStaticSnapshot {
+  tree: Record<string, unknown>;
+  streams: StreamsRegistry;
+  docs: DocSummary[];
+  i18nDocPaths: Record<string, string[]>;
+}
+
+const immutableSnapshotCache = new Map<string, CachedStaticSnapshot>();
 
 export class GitHubRepoGateway implements RepoGateway {
   private readonly apiBase: string;
@@ -146,77 +159,95 @@ export class GitHubRepoGateway implements RepoGateway {
     };
   }
 
-  async getRepoState(accessToken: string): Promise<RepoStateSnapshot> {
+  async getHeadSha(accessToken: string): Promise<string> {
     const ref = await this.gh<{object: {sha: string}}>(
       accessToken,
       `/repos/${this.owner}/${this.repo}/git/ref/heads/${encodeURIComponent(this.branch)}`,
     );
-    const headSha = ref.object.sha;
+    return ref.object.sha;
+  }
 
-    const [treeRes, treeJsonRes, streamsJsonRes, runsRes] = await Promise.all([
-      this.gh<{tree: Array<{path: string; type: string; sha: string}>}>(
-        accessToken,
-        `/repos/${this.owner}/${this.repo}/git/trees/${headSha}?recursive=1`,
-      ),
-      this.gh<{content: string}>(
-        accessToken,
-        `/repos/${this.owner}/${this.repo}/contents/content/goodloop-tree.json?ref=${headSha}`,
-      ),
-      this.gh<{content: string}>(
-        accessToken,
-        `/repos/${this.owner}/${this.repo}/contents/content/streams.json?ref=${headSha}`,
-      ),
-      this.gh<{
-        workflow_runs?: Array<{
-          id: number;
-          name: string;
-          display_title?: string;
-          head_sha?: string;
-          head_commit?: {message?: string};
-          status: string;
-          conclusion: string | null;
-          html_url: string;
-          created_at: string;
-        }>;
-      }>(
-        accessToken,
-        `/repos/${this.owner}/${this.repo}/actions/runs?per_page=8`,
-      ).catch(() => ({workflow_runs: []})),
-    ]);
+  async getRepoState(accessToken: string): Promise<RepoStateSnapshot> {
+    const headSha = await this.getHeadSha(accessToken);
+    const cacheKey = `${this.owner}/${this.repo}@${headSha}`;
+    const cached = immutableSnapshotCache.get(cacheKey);
 
-    const tree = JSON.parse(decodeUtf8Base64(treeJsonRes.content)) as Record<string, unknown>;
-    const streams = JSON.parse(decodeUtf8Base64(streamsJsonRes.content)) as StreamsRegistry;
+    const runsPromise = this.gh<{
+      workflow_runs?: Array<{
+        id: number;
+        name: string;
+        display_title?: string;
+        head_sha?: string;
+        head_commit?: {message?: string};
+        status: string;
+        conclusion: string | null;
+        html_url: string;
+        created_at: string;
+      }>;
+    }>(
+      accessToken,
+      `/repos/${this.owner}/${this.repo}/actions/runs?per_page=8`,
+    ).catch(() => ({workflow_runs: []}));
 
-    const docEntries = treeRes.tree.filter(
-      e => e.type === 'blob' && /^docs\/.+\.mdx?$/.test(e.path),
-    );
-    const docs: DocSummary[] = await Promise.all(
-      docEntries.map(async entry => {
-        const ext = entry.path.endsWith('.mdx') ? '.mdx' : '.md';
-        const docId = entry.path.slice('docs/'.length, -ext.length);
-        const blob = await this.gh<{content: string}>(
+    let staticSnap = cached;
+    if (!staticSnap) {
+      const [treeRes, treeJsonRes, streamsJsonRes] = await Promise.all([
+        this.gh<{tree: Array<{path: string; type: string; sha: string}>}>(
           accessToken,
-          `/repos/${this.owner}/${this.repo}/git/blobs/${entry.sha}`,
-        );
-        const raw = decodeUtf8Base64(blob.content);
-        return {
-          docId,
-          ext,
-          title: extractSimpleDocTitle(raw, docId),
-          hasMdxComponents: detectHasMdxComponents(raw, ext),
-        };
-      }),
-    );
+          `/repos/${this.owner}/${this.repo}/git/trees/${headSha}?recursive=1`,
+        ),
+        this.gh<{content: string}>(
+          accessToken,
+          `/repos/${this.owner}/${this.repo}/contents/content/goodloop-tree.json?ref=${headSha}`,
+        ),
+        this.gh<{content: string}>(
+          accessToken,
+          `/repos/${this.owner}/${this.repo}/contents/content/streams.json?ref=${headSha}`,
+        ),
+      ]);
 
-    const i18nDocPaths: Record<string, string[]> = {};
-    for (const entry of treeRes.tree) {
-      if (entry.type !== 'blob') continue;
-      const m = entry.path.match(/^i18n\/[^/]+\/docusaurus-plugin-content-docs\/current\/(.+)\.mdx?$/);
-      if (!m?.[1]) continue;
-      const docId = m[1];
-      (i18nDocPaths[docId] ??= []).push(entry.path);
+      const tree = JSON.parse(decodeUtf8Base64(treeJsonRes.content)) as Record<string, unknown>;
+      const streams = JSON.parse(decodeUtf8Base64(streamsJsonRes.content)) as StreamsRegistry;
+
+      const docEntries = treeRes.tree.filter(
+        e => e.type === 'blob' && /^docs\/.+\.mdx?$/.test(e.path),
+      );
+      const docs: DocSummary[] = await Promise.all(
+        docEntries.map(async entry => {
+          const ext = entry.path.endsWith('.mdx') ? '.mdx' : '.md';
+          const docId = entry.path.slice('docs/'.length, -ext.length);
+          const blob = await this.gh<{content: string}>(
+            accessToken,
+            `/repos/${this.owner}/${this.repo}/git/blobs/${entry.sha}`,
+          );
+          const raw = decodeUtf8Base64(blob.content);
+          return {
+            docId,
+            ext,
+            title: extractSimpleDocTitle(raw, docId),
+            hasMdxComponents: detectHasMdxComponents(raw, ext),
+          };
+        }),
+      );
+
+      const i18nDocPaths: Record<string, string[]> = {};
+      for (const entry of treeRes.tree) {
+        if (entry.type !== 'blob') continue;
+        const m = entry.path.match(/^i18n\/[^/]+\/docusaurus-plugin-content-docs\/current\/(.+)\.mdx?$/);
+        if (!m?.[1]) continue;
+        const docId = m[1];
+        (i18nDocPaths[docId] ??= []).push(entry.path);
+      }
+
+      staticSnap = {tree, streams, docs, i18nDocPaths};
+      if (immutableSnapshotCache.size > 16) {
+        const oldest = immutableSnapshotCache.keys().next().value;
+        if (oldest) immutableSnapshotCache.delete(oldest);
+      }
+      immutableSnapshotCache.set(cacheKey, staticSnap);
     }
 
+    const runsRes = await runsPromise;
     const recentRuns = (runsRes.workflow_runs ?? []).map(r => {
       const firstCommitLine = r.head_commit?.message?.split('\n')[0]?.trim();
       return {
@@ -231,30 +262,55 @@ export class GitHubRepoGateway implements RepoGateway {
       };
     });
 
-    return {headSha, tree, streams, docs, i18nDocPaths, recentRuns};
+    return {
+      headSha,
+      tree: structuredClone(staticSnap.tree),
+      streams: structuredClone(staticSnap.streams),
+      docs: structuredClone(staticSnap.docs),
+      i18nDocPaths: structuredClone(staticSnap.i18nDocPaths),
+      recentRuns,
+    };
   }
 
-  async getDoc(accessToken: string, docId: string): Promise<RepoDocDetail | null> {
-    for (const ext of ['.mdx', '.md'] as const) {
-      try {
-        const file = await this.gh<{content: string; sha: string}>(
-          accessToken,
-          `/repos/${this.owner}/${this.repo}/contents/docs/${docId}${ext}?ref=${encodeURIComponent(this.branch)}`,
-        );
-        const raw = decodeUtf8Base64(file.content);
-        return {
-          docId,
-          ext,
-          raw,
-          sha: file.sha,
-          hasMdxComponents: detectHasMdxComponents(raw, ext),
-        };
-      } catch (err) {
-        if ((err as {status?: number}).status === 404) continue;
-        throw err;
-      }
+  async getTreeOnly(accessToken: string): Promise<Record<string, unknown>> {
+    const treeJsonRes = await this.gh<{content: string}>(
+      accessToken,
+      `/repos/${this.owner}/${this.repo}/contents/content/goodloop-tree.json?ref=${encodeURIComponent(this.branch)}`,
+    );
+    return JSON.parse(decodeUtf8Base64(treeJsonRes.content)) as Record<string, unknown>;
+  }
+
+  private async tryFetchDocExt(accessToken: string, docId: string, ext: '.md' | '.mdx'): Promise<RepoDocDetail | null> {
+    try {
+      const file = await this.gh<{content: string; sha: string}>(
+        accessToken,
+        `/repos/${this.owner}/${this.repo}/contents/docs/${docId}${ext}?ref=${encodeURIComponent(this.branch)}`,
+      );
+      const raw = decodeUtf8Base64(file.content);
+      return {
+        docId,
+        ext,
+        raw,
+        sha: file.sha,
+        hasMdxComponents: detectHasMdxComponents(raw, ext),
+      };
+    } catch (err) {
+      if ((err as {status?: number}).status === 404) return null;
+      throw err;
     }
-    return null;
+  }
+
+  async getDoc(accessToken: string, docId: string, preferredExt?: '.md' | '.mdx'): Promise<RepoDocDetail | null> {
+    if (preferredExt) {
+      const primary = await this.tryFetchDocExt(accessToken, docId, preferredExt);
+      if (primary) return primary;
+      return this.tryFetchDocExt(accessToken, docId, preferredExt === '.md' ? '.mdx' : '.md');
+    }
+    const [mdDoc, mdxDoc] = await Promise.all([
+      this.tryFetchDocExt(accessToken, docId, '.md'),
+      this.tryFetchDocExt(accessToken, docId, '.mdx'),
+    ]);
+    return mdxDoc ?? mdDoc;
   }
 
   private async atomicCommitOnOwnerRepo(
@@ -267,6 +323,7 @@ export class GitHubRepoGateway implements RepoGateway {
   ): Promise<string> {
     const baseSha =
       createBranchFromSha ??
+      plan.expectedBaseSha ??
       (
         await this.gh<{object: {sha: string}}>(
           token,
@@ -342,8 +399,9 @@ export class GitHubRepoGateway implements RepoGateway {
     const checksUrl = `https://github.com/${this.owner}/${this.repo}/actions`;
 
     if (canPush) {
-      // Single atomic commit with 1x automatic non-fast-forward retry
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      // 若携带 expectedBaseSha，执行严格 CAS：遇到 409/422 立即失败抛出 sha-conflict，严禁静默 rebase 覆盖
+      const maxAttempts = plan.expectedBaseSha ? 1 : 2;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         try {
           const commitSha = await this.atomicCommitOnOwnerRepo(
             accessToken,
@@ -355,8 +413,17 @@ export class GitHubRepoGateway implements RepoGateway {
           return {mode: 'commit', commitSha, checksUrl};
         } catch (err) {
           const status = (err as {status?: number}).status;
-          if (attempt === 0 && (status === 409 || status === 422)) {
-            continue;
+          if (status === 409 || status === 422) {
+            if (plan.expectedBaseSha) {
+              const conflictErr = new Error('远端仓库在写入窗口内已有新提交，CAS 乐观锁已拦截覆盖') as Error & {
+                status?: number;
+                code?: string;
+              };
+              conflictErr.status = 409;
+              conflictErr.code = 'sha-conflict';
+              throw conflictErr;
+            }
+            if (attempt === 0) continue;
           }
           throw err;
         }

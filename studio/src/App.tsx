@@ -403,6 +403,7 @@ export function App() {
               <TreeDocsView
                 state={state}
                 onReload={loadAll}
+                onPatchState={updater => setState(prev => (prev ? updater(prev) : prev))}
                 onStatus={setStatus}
                 onWideChange={setWideEditor}
               />

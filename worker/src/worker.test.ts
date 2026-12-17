@@ -748,3 +748,94 @@ test('worker: /api/repo/upload-image 校验图片 MIME 并以 base64 提交到 s
   assert.equal(calls.at(-1)?.plan.upsert[0]?.encoding, 'base64');
   assert.equal(calls.at(-1)?.plan.upsert[0]?.content, tinyPng);
 });
+
+test('worker: 真实反例 #3 回归 — CAS expectedBaseSha 透传且 GitHub 422 冲突时严禁静默覆盖', async () => {
+  const {GitHubRepoGateway} = await import('./github.ts');
+  let patchAttempts = 0;
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const method = init?.method ?? 'GET';
+    if (url.includes('/git/commits/') && method === 'GET') {
+      return Response.json({tree: {sha: 'tree-1'}});
+    }
+    if (url.includes('/git/blobs') && method === 'POST') return Response.json({sha: 'blob-1'});
+    if (url.includes('/git/trees') && method === 'POST') return Response.json({sha: 'tree-2'});
+    if (url.includes('/git/commits') && method === 'POST') return Response.json({sha: 'commit-2'});
+    if (url.includes('/git/refs/heads/main') && method === 'PATCH') {
+      patchAttempts += 1;
+      return new Response('Update is not a fast forward', {status: 422});
+    }
+    if (url.includes('/git/ref/heads/main') && method === 'GET') {
+      return Response.json({object: {sha: 'sha-base-1'}});
+    }
+    return new Response('not found', {status: 404});
+  }) as typeof fetch;
+
+  const gw = new GitHubRepoGateway({
+    owner: 'AdgaiWalker',
+    repo: 'deepseek-bot-guide',
+    branch: 'main',
+    fetchImpl: mockFetch,
+  });
+  const app = createStudioApp({
+    gateway: gw,
+    envOverride: {SESSION_SECRET: TEST_SECRET, STUDIO_ORIGIN: 'https://studio.goodloop.si'},
+  });
+  const token = await sealSession(
+    {login: 'AdgaiWalker', avatarUrl: '', accessToken: 'owner-tok', canPush: true},
+    TEST_SECRET,
+  );
+
+  // TOCTOU 窗口：预检时 HEAD == sha-base-1，但 PATCH 时远端被并发推进返回 422
+  const res = await app.request('/api/repo/mutate', {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      confirm: true,
+      action: 'save_doc',
+      docId: 'tools',
+      ext: '.md',
+      baseSha: 'sha-base-1',
+      content: '# 工具\n',
+    }),
+  });
+  assert.equal(res.status, 409);
+  assert.equal(((await res.json()) as {code: string}).code, 'sha-conflict');
+  assert.equal(patchAttempts, 1, '携带 expectedBaseSha 时绝不允许静默重试覆盖');
+});
+
+test('worker 属性测试：访问控制在任意 (login, canPush, policyMode, kvError) 组合下严格 Fail-Closed', async () => {
+  const fc = (await import('fast-check')).default;
+  await fc.assert(
+    fc.asyncProperty(
+      fc.constantFrom('AdgaiWalker', 'alice', 'bob'),
+      fc.boolean(),
+      fc.constantFrom('owner_only', 'collaborators', 'corrupt_kv'),
+      async (login, canPush, mode) => {
+        const {gateway} = makeMockGateway({canPush, login});
+        const kv = {
+          async get() {
+            if (mode === 'corrupt_kv') throw new Error('kv down');
+            return JSON.stringify({mode, updatedAt: null, updatedBy: null});
+          },
+          async put() {},
+          async delete() {},
+        };
+        const app = createStudioApp({
+          gateway,
+          envOverride: {
+            SESSION_SECRET: TEST_SECRET,
+            GITHUB_REPO_OWNER: 'AdgaiWalker',
+            AUTH_HANDSHAKES: kv,
+          },
+        });
+        const token = await sealSession({login, avatarUrl: '', accessToken: 'tok', canPush}, TEST_SECRET);
+        const r = await app.request('/api/auth/me', {headers: {Authorization: `Bearer ${token}`}});
+        const isOwner = login === 'AdgaiWalker';
+        const shouldAllow = canPush && (mode === 'collaborators' || isOwner);
+        assert.equal(r.status, shouldAllow ? 200 : 403);
+      },
+    ),
+    {seed: 20261220, numRuns: 36},
+  );
+});

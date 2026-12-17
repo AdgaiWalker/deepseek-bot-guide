@@ -191,14 +191,54 @@ function renderPopupCallbackHtml(studioOrigin: string, token: string, hasHandsha
 </script></body></html>`;
 }
 
-function findPageSourceInTree(tree: GoodloopTree, docId: string): {source?: string; sourcePublic?: boolean} | null {
+type MutableTreePage = {
+  doc: string;
+  source?: string;
+  sourcePublic?: boolean;
+  sourceSha256?: string;
+  addedAt?: string;
+};
+
+function locatePageInTree(
+  tree: GoodloopTree,
+  docId: string,
+): {groupId: string; list: MutableTreePage[]; index: number; page: MutableTreePage} | null {
   for (const node of tree.children) {
     if (node.kind !== 'section') continue;
-    const list = node.children ? node.children.flatMap(g => g.pages) : (node.pages ?? []);
-    const hit = list.find(p => p.doc === docId);
-    if (hit) return {source: hit.source, sourcePublic: hit.sourcePublic};
+    if (node.pages) {
+      const idx = node.pages.findIndex(p => p.doc === docId);
+      if (idx >= 0) return {groupId: node.id, list: node.pages, index: idx, page: node.pages[idx]!};
+    } else if (node.children) {
+      for (const g of node.children) {
+        const idx = g.pages.findIndex(p => p.doc === docId);
+        if (idx >= 0) return {groupId: g.id, list: g.pages, index: idx, page: g.pages[idx]!};
+      }
+    }
   }
   return null;
+}
+
+function appendPageToTreeGroup(tree: GoodloopTree, targetGroupId: string, entry: MutableTreePage): boolean {
+  for (const node of tree.children) {
+    if (node.kind !== 'section') continue;
+    if (node.id === targetGroupId && node.pages) {
+      node.pages.push(entry);
+      return true;
+    }
+    if (node.children) {
+      const g = node.children.find(ch => ch.id === targetGroupId);
+      if (g) {
+        g.pages.push(entry);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function findPageSourceInTree(tree: GoodloopTree, docId: string): {source?: string; sourcePublic?: boolean} | null {
+  const hit = locatePageInTree(tree, docId);
+  return hit ? {source: hit.page.source, sourcePublic: hit.page.sourcePublic} : null;
 }
 
 async function computeSha256Hex(text: string): Promise<string> {
@@ -305,6 +345,10 @@ function buildConfluenceRefs(tree: GoodloopTree, streams: StreamsRegistry): Rive
 export function createStudioApp(options?: CreateStudioAppOptions) {
   const app = new Hono<{Bindings: WorkerEnv; Variables: {session: StudioSessionPayload}}>();
   app.onError((err, c) => {
+    const coded = err as Error & {code?: string; status?: number};
+    if (coded?.code === 'sha-conflict' || coded?.status === 409) {
+      return c.json({code: 'sha-conflict', message: coded.message || '远端仓库已有新提交，请刷新后重试'}, 409);
+    }
     console.error('[goodloop-studio-api]', err);
     return c.json({code: 'internal-error', message: err instanceof Error ? err.message : String(err)}, 500);
   });
@@ -398,6 +442,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
   };
 
   app.use('/api/*', async (c, next) => {
+    const started = performance.now();
     const env = resolveEnv(c.env, options?.envOverride);
     const middleware = cors({
       origin: origin => (origin === env.STUDIO_ORIGIN ? origin : env.STUDIO_ORIGIN),
@@ -406,6 +451,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       maxAge: 600,
     });
     await middleware(c, next);
+    c.header('Server-Timing', `total;dur=${(performance.now() - started).toFixed(1)}`);
     c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'no-referrer');
@@ -647,14 +693,18 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     if (!DOC_ID_RE.test(docId) || docId.includes('..')) {
       return c.json({code: 'invalid-doc-id', message: `非法文档 ID：${docId}`}, 400);
     }
+    const rawExt = c.req.query('ext');
+    const preferredExt = rawExt === '.md' || rawExt === '.mdx' ? rawExt : undefined;
     const env = resolveEnv(c.env, options?.envOverride);
     const gw = getGateway(env);
-    const [doc, state] = await Promise.all([
-      gw.getDoc(auth.session.accessToken, docId),
-      gw.getRepoState(auth.session.accessToken),
+    const [doc, tree] = await Promise.all([
+      gw.getDoc(auth.session.accessToken, docId, preferredExt),
+      gw.getTreeOnly
+        ? gw.getTreeOnly(auth.session.accessToken)
+        : gw.getRepoState(auth.session.accessToken).then(s => s.tree),
     ]);
     if (!doc) return c.json({code: 'doc-not-found', message: `找不到文档：${docId}`}, 404);
-    const slot = findPageSourceInTree(state.tree as unknown as GoodloopTree, docId);
+    const slot = findPageSourceInTree(tree as unknown as GoodloopTree, docId);
     return c.json({
       ...doc,
       source: slot?.source ?? null,
@@ -751,10 +801,18 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
     const action = typeof body.action === 'string' ? body.action : '';
     const env = resolveEnv(c.env, options?.envOverride);
     const gw = getGateway(env);
-    const state = await gw.getRepoState(session.accessToken);
-    const currentTree = state.tree as unknown as GoodloopTree;
-
     const baseSha = typeof body.baseSha === 'string' ? body.baseSha.trim() : '';
+    const casOpt = baseSha ? {expectedBaseSha: baseSha} : {};
+    const needsFullState = action === 'create_doc' || action === 'delete_doc' || action === 'ingest_stream_item';
+    const state = needsFullState ? await gw.getRepoState(session.accessToken) : null;
+    const headSha = state
+      ? state.headSha
+      : baseSha
+        ? gw.getHeadSha
+          ? await gw.getHeadSha(session.accessToken)
+          : (await gw.getRepoState(session.accessToken)).headSha
+        : '';
+
     if (
       baseSha &&
       (action === 'save_doc' ||
@@ -763,13 +821,13 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         action === 'update_tree' ||
         action === 'update_streams' ||
         action === 'ingest_stream_item') &&
-      baseSha !== state.headSha
+      baseSha !== headSha
     ) {
       return c.json(
         {
           code: 'sha-conflict',
           message: '远端仓库已有新提交，为避免覆盖最新内容已拦截本次保存。请点击顶部刷新同步后再提交。',
-          headSha: state.headSha,
+          headSha,
         },
         409,
       );
@@ -803,11 +861,39 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         }
       }
       const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+        ...casOpt,
         upsert: [{path: `docs/${docId}${ext}`, content: `${content.replace(/\r\n?/g, '\n').trimEnd()}\n`}],
         message: typeof body.message === 'string' && body.message.trim() ? body.message.trim() : `studio: 更新文档 ${docId}`,
       });
       return c.json(res);
     }
+
+    if (action === 'update_tree') {
+      const check = validateGoodloopTree(body.tree);
+      if (!check.ok) return c.json({code: 'invalid-tree', message: check.errors.join('；')}, 400);
+      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+        ...casOpt,
+        upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(body.tree, null, 2)}\n`}],
+        message: typeof body.message === 'string' && body.message.trim() ? body.message.trim() : 'studio: 更新目录树结构',
+      });
+      return c.json(res);
+    }
+
+    if (action === 'update_streams') {
+      const check = validateStreamsRegistry(body.streams);
+      if (!check.ok) return c.json({code: 'invalid-streams', message: check.errors.join('；')}, 400);
+      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+        ...casOpt,
+        upsert: [{path: 'content/streams.json', content: `${JSON.stringify(check.registry, null, 2)}\n`}],
+        message: 'studio: 更新已登记水流名录',
+      });
+      return c.json(res);
+    }
+
+    if (!state) {
+      return c.json({code: 'unknown-action', message: `不支持的写入动作：${action}`}, 400);
+    }
+    const currentTree = state.tree as unknown as GoodloopTree;
 
     if (action === 'create_doc') {
       const docId = String(body.docId ?? '').trim();
@@ -824,26 +910,14 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         );
       }
       const nextTree = structuredClone(currentTree);
-      const addedAt = nowIsoInShanghai();
-      let inserted = false;
-      for (const node of nextTree.children) {
-        if (node.kind !== 'section') continue;
-        if (node.id === groupId && node.pages) {
-          node.pages.push({doc: docId, addedAt});
-          inserted = true;
-        } else if (node.children) {
-          const g = node.children.find(ch => ch.id === groupId);
-          if (g) {
-            g.pages.push({doc: docId, addedAt});
-            inserted = true;
-          }
-        }
+      if (!appendPageToTreeGroup(nextTree, groupId, {doc: docId, addedAt: nowIsoInShanghai()})) {
+        return c.json({code: 'group-not-found', message: `找不到分组：${groupId}`}, 404);
       }
-      if (!inserted) return c.json({code: 'group-not-found', message: `找不到分组：${groupId}`}, 404);
       const check = validateGoodloopTree(nextTree);
       if (!check.ok) return c.json({code: 'invalid-tree', message: check.errors.join('；')}, 400);
 
       const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+        ...casOpt,
         upsert: [
           {path: `docs/${docId}.md`, content: `${content.replace(/\r\n?/g, '\n').trimEnd()}\n`},
           {path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`},
@@ -863,26 +937,9 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         return c.json({code: 'protected-doc', message: `文档 ${docId} 包含受保护公共锚点，禁止直接删除`}, 400);
       }
       const nextTree = structuredClone(currentTree);
-      let removed = false;
-      for (const node of nextTree.children) {
-        if (node.kind !== 'section') continue;
-        if (node.pages) {
-          const idx = node.pages.findIndex(p => p.doc === docId);
-          if (idx >= 0) {
-            node.pages.splice(idx, 1);
-            removed = true;
-          }
-        } else if (node.children) {
-          for (const g of node.children) {
-            const idx = g.pages.findIndex(p => p.doc === docId);
-            if (idx >= 0) {
-              g.pages.splice(idx, 1);
-              removed = true;
-            }
-          }
-        }
-      }
-      if (!removed) return c.json({code: 'doc-not-found', message: `目录树中找不到 ${docId}`}, 404);
+      const located = locatePageInTree(nextTree, docId);
+      if (!located) return c.json({code: 'doc-not-found', message: `目录树中找不到 ${docId}`}, 404);
+      located.list.splice(located.index, 1);
       const check = validateGoodloopTree(nextTree);
       if (!check.ok) return c.json({code: 'invalid-tree', message: check.errors.join('；')}, 400);
 
@@ -892,29 +949,10 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
         ? Array.from(new Set([...(existing ? [`docs/${docId}${existing.ext}`] : []), ...i18nPaths]))
         : [];
       const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+        ...casOpt,
         upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`}],
         remove: removePaths,
         message: `studio: 移出文档 ${docId}`,
-      });
-      return c.json(res);
-    }
-
-    if (action === 'update_tree') {
-      const check = validateGoodloopTree(body.tree);
-      if (!check.ok) return c.json({code: 'invalid-tree', message: check.errors.join('；')}, 400);
-      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
-        upsert: [{path: 'content/goodloop-tree.json', content: `${JSON.stringify(body.tree, null, 2)}\n`}],
-        message: typeof body.message === 'string' && body.message.trim() ? body.message.trim() : 'studio: 更新目录树结构',
-      });
-      return c.json(res);
-    }
-
-    if (action === 'update_streams') {
-      const check = validateStreamsRegistry(body.streams);
-      if (!check.ok) return c.json({code: 'invalid-streams', message: check.errors.join('；')}, 400);
-      const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
-        upsert: [{path: 'content/streams.json', content: `${JSON.stringify(check.registry, null, 2)}\n`}],
-        message: 'studio: 更新已登记水流名录',
       });
       return c.json(res);
     }
@@ -983,74 +1021,30 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       const sourceCoord = `${streamId}:${slug}`;
       const providedSha = typeof body.sourceSha256 === 'string' && body.sourceSha256.trim() ? body.sourceSha256.trim() : '';
       const resolvedSha256 = providedSha || (rawContent ? await computeSha256Hex(rawContent) : '');
-
-      // Update in-place if docId already exists (moving if user chose a different groupId); otherwise insert into groupId
-      let existingGroupId: string | null = null;
-      let existingList: Array<{doc: string; source?: string; sourcePublic?: boolean; sourceSha256?: string; addedAt?: string}> | null = null;
-      let existingIdx = -1;
-      for (const node of nextTree.children) {
-        if (node.kind !== 'section') continue;
-        if (node.pages) {
-          const idx = node.pages.findIndex(p => p.doc === docId);
-          if (idx >= 0) {
-            existingGroupId = node.id;
-            existingList = node.pages;
-            existingIdx = idx;
-          }
-        } else if (node.children) {
-          for (const g of node.children) {
-            const idx = g.pages.findIndex(p => p.doc === docId);
-            if (idx >= 0) {
-              existingGroupId = g.id;
-              existingList = g.pages;
-              existingIdx = idx;
-            }
-          }
-        }
-      }
-
-      const existingAddedAt = existingList && existingIdx >= 0 ? existingList[existingIdx]?.addedAt : undefined;
-      const pageEntry = {
+      const existingLoc = locatePageInTree(nextTree, docId);
+      const pageEntry: MutableTreePage = {
         doc: docId,
         source: sourceCoord,
         ...(sourcePublic ? {} : {sourcePublic: false}),
         ...(resolvedSha256 ? {sourceSha256: resolvedSha256} : {}),
-        addedAt: existingAddedAt ?? nowIsoInShanghai(),
-      };
-
-      const appendToGroup = (targetGroupId: string): boolean => {
-        for (const node of nextTree.children) {
-          if (node.kind !== 'section') continue;
-          if (node.id === targetGroupId && node.pages) {
-            node.pages.push(pageEntry);
-            return true;
-          }
-          if (node.children) {
-            const g = node.children.find(ch => ch.id === targetGroupId);
-            if (g) {
-              g.pages.push(pageEntry);
-              return true;
-            }
-          }
-        }
-        return false;
+        addedAt: existingLoc?.page.addedAt ?? nowIsoInShanghai(),
       };
 
       let placed = false;
       let actualGroupId = groupId;
-      if (existingList && existingIdx >= 0 && existingGroupId) {
-        if (!groupId || groupId === existingGroupId) {
-          existingList[existingIdx] = pageEntry;
-          actualGroupId = existingGroupId;
+      if (existingLoc) {
+        if (!groupId || groupId === existingLoc.groupId) {
+          existingLoc.list[existingLoc.index] = pageEntry;
+          actualGroupId = existingLoc.groupId;
           placed = true;
         } else {
-          existingList.splice(existingIdx, 1);
-          placed = appendToGroup(groupId);
+          existingLoc.list.splice(existingLoc.index, 1);
+          placed = appendPageToTreeGroup(nextTree, groupId, pageEntry);
           if (!placed) return c.json({code: 'group-not-found', message: `找不到目标分组：${groupId}`}, 404);
           actualGroupId = groupId;
         }
       } else {
-        placed = appendToGroup(groupId);
+        placed = appendPageToTreeGroup(nextTree, groupId, pageEntry);
       }
       if (!placed) return c.json({code: 'group-not-found', message: `找不到目标分组：${groupId}`}, 404);
 
@@ -1060,6 +1054,7 @@ export function createStudioApp(options?: CreateStudioAppOptions) {
       const existing = state.docs.find(d => d.docId === docId);
       const removePaths = existing?.ext === '.mdx' ? [`docs/${docId}.mdx`] : [];
       const res = await gw.commitOrPr(session.accessToken, session.canPush, session.login, {
+        ...casOpt,
         upsert: [
           {path: `docs/${docId}.md`, content: compiled.markdown},
           {path: 'content/goodloop-tree.json', content: `${JSON.stringify(nextTree, null, 2)}\n`},

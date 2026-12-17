@@ -62,6 +62,32 @@ export {listEditableGroups};
 type ViewMode = 'wysiwyg' | 'source' | 'preview' | 'split';
 type CreatorMode = null | 'doc' | 'group';
 
+const DRAFT_KEY_PREFIX = 'goodloop_studio_draft:';
+
+function readLocalDraft(docId: string): string | null {
+  try {
+    return window.localStorage.getItem(`${DRAFT_KEY_PREFIX}${docId}`);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalDraft(docId: string, content: string): void {
+  try {
+    window.localStorage.setItem(`${DRAFT_KEY_PREFIX}${docId}`, content);
+  } catch {
+    // ignore quota or privacy mode errors
+  }
+}
+
+function clearLocalDraft(docId: string): void {
+  try {
+    window.localStorage.removeItem(`${DRAFT_KEY_PREFIX}${docId}`);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const PREVIEW_STAGE_LABELS: Record<string, string> = {
   give: '先用上',
   grow: '接着练',
@@ -129,17 +155,20 @@ function buildPreviewMetaHtml(data: Record<string, unknown>): string {
 export function TreeDocsView({
   state,
   onReload,
+  onPatchState,
   onStatus,
   onWideChange,
 }: {
   state: StudioRepoState;
   onReload: () => Promise<void>;
+  onPatchState?: (updater: (prev: StudioRepoState) => StudioRepoState) => void;
   onStatus: (msg: {tone: 'ok' | 'err'; text: string}) => void;
   onWideChange?: (wide: boolean) => void;
 }) {
   const groups = useMemo(() => listEditableGroups(state), [state]);
   const subGroupCount = useMemo(() => groups.filter(g => g.isSubGroup).length, [groups]);
   const titleByDoc = useMemo(() => new Map(state.docs.map(d => [d.docId, d.title])), [state.docs]);
+  const extByDoc = useMemo(() => new Map(state.docs.map(d => [d.docId, d.ext])), [state.docs]);
 
   const [selectedDocId, setSelectedDocId] = useState<string>(() => groups[0]?.pages[0]?.doc ?? '');
   const [pendingDocId, setPendingDocId] = useState<string | null>(null);
@@ -179,6 +208,10 @@ export function TreeDocsView({
   const slugInputRef = useRef<HTMLInputElement>(null);
   const groupInputRef = useRef<HTMLInputElement>(null);
   const moreMenuRef = useRef<HTMLDetailsElement>(null);
+  const editorSheetRef = useRef<HTMLDivElement>(null);
+  const docCacheRef = useRef<Map<string, StudioDocDetail>>(new Map());
+  const headShaRef = useRef(state.headSha);
+  headShaRef.current = state.headSha;
   const lastCompositionEndRef = useRef<number>(-1);
   const formErrorId = useId();
 
@@ -204,21 +237,43 @@ export function TreeDocsView({
   useEffect(() => {
     if (!selectedDocId) return;
     let active = true;
-    setLoadingDoc(true);
     setConfirmRemove(false);
     setPendingDocId(null);
+
+    const applyLoadedDoc = (detail: StudioDocDetail) => {
+      setDocDetail(detail);
+      const savedDraft = !detail.source ? readLocalDraft(detail.docId) : null;
+      if (savedDraft !== null && savedDraft !== detail.raw) {
+        setDraftText(savedDraft);
+        onStatus({tone: 'ok', text: '已恢复上次未保存草稿（可点还原放弃）'});
+      } else {
+        if (savedDraft !== null) clearLocalDraft(detail.docId);
+        setDraftText(detail.raw);
+      }
+      if (detail.source) {
+        setViewMode('preview');
+      } else {
+        const effectiveRaw = savedDraft !== null && savedDraft !== detail.raw ? savedDraft : detail.raw;
+        const parsed = splitEditableDocument(effectiveRaw, detail.ext);
+        setViewMode(parsed.canUseWysiwyg ? 'wysiwyg' : 'source');
+      }
+    };
+
+    const cacheKey = `${headShaRef.current}:${selectedDocId}`;
+    const cached = docCacheRef.current.get(cacheKey);
+    if (cached) {
+      setLoadingDoc(false);
+      applyLoadedDoc(cached);
+      return;
+    }
+
+    setLoadingDoc(true);
     studioApi
-      .getDoc(selectedDocId)
+      .getDoc(selectedDocId, extByDoc.get(selectedDocId))
       .then(detail => {
         if (!active) return;
-        setDocDetail(detail);
-        setDraftText(detail.raw);
-        if (detail.source) {
-          setViewMode('preview');
-        } else {
-          const parsed = splitEditableDocument(detail.raw, detail.ext);
-          setViewMode(parsed.canUseWysiwyg ? 'wysiwyg' : 'source');
-        }
+        docCacheRef.current.set(`${headShaRef.current}:${detail.docId}`, detail);
+        applyLoadedDoc(detail);
       })
       .catch(err => {
         if (active) onStatus({tone: 'err', text: err instanceof Error ? err.message : '加载失败'});
@@ -239,6 +294,30 @@ export function TreeDocsView({
     docDetail && !isStreamSourced && docDetail.protectedAnchors.length === 0 && docCanLeave,
   );
 
+  // 本地草稿节流自动保存，防误关标签页或浏览器崩溃丢稿
+  useEffect(() => {
+    if (!docDetail || docDetail.source) return;
+    if (!isDirty) {
+      clearLocalDraft(docDetail.docId);
+      return;
+    }
+    const docId = docDetail.docId;
+    const text = draftText;
+    const timer = window.setTimeout(() => writeLocalDraft(docId, text), 300);
+    return () => window.clearTimeout(timer);
+  }, [docDetail, draftText, isDirty]);
+
+  // 有未保存修改时拦截误关页/误刷新
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
+
   const editableDoc = useMemo(
     () => (docDetail ? splitEditableDocument(draftText, docDetail.ext) : null),
     [docDetail, draftText],
@@ -255,7 +334,9 @@ export function TreeDocsView({
     return checkProtectedAnchors(docDetail.docId, draftText, docDetail.protectedAnchors);
   }, [docDetail, draftText]);
 
+  const needsPreview = viewMode === 'preview' || viewMode === 'split' || isStreamSourced;
   const previewHtml = useMemo(() => {
+    if (!needsPreview) return '';
     let data: Record<string, unknown> = {};
     let body = draftText;
     try {
@@ -268,7 +349,7 @@ export function TreeDocsView({
     const metaHtml = buildPreviewMetaHtml(data);
     const rawHtml = previewMarked.parse(body, {async: false}) as string;
     return DOMPurify.sanitize(`${metaHtml}${rawHtml}`);
-  }, [draftText]);
+  }, [draftText, needsPreview]);
 
   const streamOriginUrl = useMemo(() => {
     if (!docDetail?.source) return null;
@@ -349,7 +430,20 @@ export function TreeDocsView({
         baseSha: state.headSha,
         content: draftText,
       });
-      setDocDetail({...docDetail, raw: draftText});
+      const updatedDetail: StudioDocDetail = {...docDetail, raw: draftText};
+      setDocDetail(updatedDetail);
+      clearLocalDraft(docDetail.docId);
+      const nextTitle = splitEditableDocument(draftText, docDetail.ext).title.trim() || docDetail.docId;
+      if (res.mode === 'commit' && res.commitSha && onPatchState) {
+        docCacheRef.current.set(`${res.commitSha}:${docDetail.docId}`, updatedDetail);
+        onPatchState(prev => ({
+          ...prev,
+          headSha: res.commitSha!,
+          docs: prev.docs.map(d => (d.docId === docDetail.docId ? {...d, title: nextTitle} : d)),
+        }));
+      } else {
+        await onReload();
+      }
       onStatus({
         tone: 'ok',
         text:
@@ -357,7 +451,6 @@ export function TreeDocsView({
             ? `已创建 PR：${res.prUrl}`
             : `已保存 ${docDetail.docId}${docDetail.ext}（${res.commitSha?.slice(0, 7)}）`,
       });
-      await onReload();
       return true;
     } catch (err) {
       reportMutateError(err, '保存失败');
@@ -366,6 +459,22 @@ export function TreeDocsView({
       setSaving(false);
     }
   };
+
+  // 全局 Cmd/Ctrl+S 保存（覆盖标题框、工具栏与正文）
+  const saveTriggerRef = useRef<() => void>(() => {});
+  saveTriggerRef.current = () => {
+    if (isDirty) void handleSave();
+  };
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveTriggerRef.current();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
 
   const handleReorder = async (delta: -1 | 1) => {
     if (!docDetail) return;
@@ -556,6 +665,7 @@ export function TreeDocsView({
         docId,
         deleteFile: true,
       });
+      clearLocalDraft(docId);
       setConfirmRemove(false);
       await onReload();
       const fallbackDoc = groups.flatMap(g => g.pages).find(p => p.doc !== docId)?.doc ?? '';
@@ -587,8 +697,15 @@ export function TreeDocsView({
         base64,
       });
       registerUploadedImagePreview(res.url, URL.createObjectURL(file));
+      if (res.mode === 'commit' && res.commitSha && onPatchState) {
+        if (docDetail) {
+          docCacheRef.current.set(`${res.commitSha}:${docDetail.docId}`, docDetail);
+        }
+        onPatchState(prev => ({...prev, headSha: res.commitSha!}));
+      } else {
+        await onReload();
+      }
       onStatus({tone: 'ok', text: '图片已上传并插入正文'});
-      await onReload();
       return res.url;
     } catch (err) {
       onStatus({tone: 'err', text: err instanceof Error ? err.message : '图片上传失败'});
@@ -598,6 +715,13 @@ export function TreeDocsView({
 
   const patchMetaField = (key: string, value: string) => {
     setDraftText(prev => updateFrontmatterFields(prev, {[key]: value}));
+  };
+
+  const focusBodyEditor = () => {
+    const root = editorSheetRef.current;
+    if (!root) return;
+    const target = root.querySelector<HTMLElement>('.ProseMirror, .cm-content');
+    target?.focus();
   };
 
   return (
@@ -956,7 +1080,10 @@ export function TreeDocsView({
                         <button
                           type="button"
                           className="btn ux-btn-squish"
-                          onClick={() => setDraftText(docDetail.raw)}
+                          onClick={() => {
+                            clearLocalDraft(docDetail.docId);
+                            setDraftText(docDetail.raw);
+                          }}
                         >
                           <RotateCcw size={14} aria-hidden="true" />
                           还原
@@ -1107,6 +1234,7 @@ export function TreeDocsView({
                     style={{minBlockSize: 30, padding: '4px 10px', fontSize: 12.5}}
                     onClick={() => {
                       const target = pendingDocId;
+                      clearLocalDraft(docDetail.docId);
                       setPendingDocId(null);
                       if (target) setSelectedDocId(target);
                     }}
@@ -1135,7 +1263,10 @@ export function TreeDocsView({
                   type="button"
                   className="btn"
                   style={{minBlockSize: 28, padding: '3px 10px', fontSize: 12.5}}
-                  onClick={() => setDraftText(docDetail.raw)}
+                  onClick={() => {
+                    clearLocalDraft(docDetail.docId);
+                    setDraftText(docDetail.raw);
+                  }}
                 >
                   <RotateCcw size={13} aria-hidden="true" />
                   一键恢复
@@ -1180,7 +1311,7 @@ export function TreeDocsView({
                 </div>
               </div>
             ) : (
-              <div className="editor-sheet">
+              <div ref={editorSheetRef} className="editor-sheet">
                 {!isStreamSourced ? (
                   <>
                     <input
@@ -1189,6 +1320,15 @@ export function TreeDocsView({
                       aria-label="文档标题"
                       placeholder="无标题"
                       value={editableDoc.title}
+                      onCompositionEnd={() => {
+                        lastCompositionEndRef.current = performance.now();
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !shouldGuardImeEnter(e)) {
+                          e.preventDefault();
+                          focusBodyEditor();
+                        }
+                      }}
                       onChange={e =>
                         setDraftText(prev => updateDocumentTitle(prev, docDetail.ext, e.target.value))
                       }

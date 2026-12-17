@@ -11,7 +11,7 @@
     "serve": "docusaurus serve --host 127.0.0.1 --no-open",
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.mts knowledge-sample/verify.test.mts",
-    "prove": "node proofs/invariants.mts && node proofs/graph.mts && node proofs/storage.mts",
+    "prove": "node proofs/invariants.mts && node proofs/graph.mts && node proofs/storage.mts && node proofs/studio-invariants.mts",
     "bench": "node bench/core.mjs",
     "size": "node bench/size.mjs",
     "bench:web": "node bench/web.mjs",

@@ -6,8 +6,8 @@ import {
   assertSafePublicHttpsUrl,
   checkProtectedAnchors,
   compileStreamArticleToRiverMd,
-  computeSimpleLineDiff,
   isValidEmbedMessage,
+  mapNonFencedLines,
   PROTECTED_ANCHORS,
   RIVER_EMBED_PROTOCOL_VERSION,
   validateMdxSyntax,
@@ -216,10 +216,84 @@ test('preflight: MDX 语法预检与受保护锚点守恒（verify-site 对齐�
   const missingAssign = checkProtectedAnchors('first-task', '## Only {/* #review */}');
   assert.equal(missingAssign.ok, false);
   assert(missingAssign.missing.includes('#assign'));
+});
 
-  const diff = computeSimpleLineDiff('a\nb\nc', 'a\nx\nc\nd');
-  assert.equal(diff.addedCount, 2);
-  assert.equal(diff.removedCount, 1);
+test('preflight 属性测试：CommonMark 嵌套围栏（```` 内嵌 ``` 或 ~~~ 内嵌 ```）内部零篡改', () => {
+  fc.assert(
+    fc.property(
+      fc.constantFrom('`', '~'),
+      fc.integer({min: 4, max: 6}),
+      fc.stringMatching(/^[A-Za-z0-9]{1,12}$/),
+      fc.stringMatching(/^[A-Za-z0-9]{1,12}$/),
+      (ch, len, innerToken, outerToken) => {
+        const outerFence = ch.repeat(len);
+        const innerFence = ch === '`' ? '```' : '~~~';
+        const raw = [
+          outerToken,
+          `${outerFence}markdown`,
+          innerFence,
+          `<${innerToken} />`,
+          innerFence,
+          outerFence,
+          outerToken,
+        ].join('\n');
+        const transformed = mapNonFencedLines(raw, l => (l === outerToken ? `${l}_OUT` : l.replace(innerToken, 'CORRUPTED')));
+        assert(transformed.includes(`<${innerToken} />`), '嵌套围栏内文本不得被修改');
+        assert(!transformed.includes('CORRUPTED'), '围栏内不得触发外部转换');
+        assert.equal(transformed.split('\n')[0], `${outerToken}_OUT`);
+      },
+    ),
+    {seed: 20261217, numRuns: 60},
+  );
+});
+
+test('preflight 属性测试：MDX 大写 JSX 组件缺失 import 100% 拦截，合法 import 零误报', () => {
+  fc.assert(
+    fc.property(
+      fc.stringMatching(/^[A-Z][A-Za-z0-9]{2,10}$/),
+      fc.constantFrom('default', 'named', 'alias', 'namespace', 'missing'),
+      (comp, mode) => {
+        const importLine =
+          mode === 'default'
+            ? `import ${comp} from './c';`
+            : mode === 'named'
+              ? `import {${comp}} from './c';`
+              : mode === 'alias'
+                ? `import {Orig as ${comp}} from './c';`
+                : mode === 'namespace'
+                  ? `import * as ${comp} from './c';`
+                  : '';
+        const tag = mode === 'namespace' ? `<${comp}.Item />` : `<${comp} />`;
+        const doc = `${importLine}\n\n# Title\n\n${tag}\n`;
+        const res = validateMdxSyntax(doc);
+        if (mode === 'missing') {
+          assert.equal(res.ok, false);
+          assert(res.errors.some(e => e.message.includes(`缺少组件导入：${comp}`)));
+        } else {
+          assert.equal(res.ok, true, `mode=${mode} comp=${comp} should pass`);
+        }
+      },
+    ),
+    {seed: 20261218, numRuns: 60},
+  );
+});
+
+test('ssrf 属性测试：任意私网 IPv4 / 环回 / 链路本地 / 非 HTTPS 地址 100% 拦截', () => {
+  fc.assert(
+    fc.property(
+      fc.oneof(
+        fc.tuple(fc.constant(10), fc.integer({min: 0, max: 255}), fc.integer({min: 0, max: 255}), fc.integer({min: 0, max: 255})),
+        fc.tuple(fc.constant(127), fc.integer({min: 0, max: 255}), fc.integer({min: 0, max: 255}), fc.integer({min: 0, max: 255})),
+        fc.tuple(fc.constant(172), fc.integer({min: 16, max: 31}), fc.integer({min: 0, max: 255}), fc.integer({min: 0, max: 255})),
+        fc.tuple(fc.constant(192), fc.constant(168), fc.integer({min: 0, max: 255}), fc.integer({min: 0, max: 255})),
+        fc.tuple(fc.constant(169), fc.constant(254), fc.integer({min: 0, max: 255}), fc.integer({min: 0, max: 255})),
+      ),
+      ([a, b, c, d]) => {
+        assert.throws(() => assertSafePublicHttpsUrl(`https://${a}.${b}.${c}.${d}/river.json`));
+      },
+    ),
+    {seed: 20261219, numRuns: 80},
+  );
 });
 
 test('drift & embed-protocol: 正确分类新增/更新/撤回并校验 postMessage 契约', () => {

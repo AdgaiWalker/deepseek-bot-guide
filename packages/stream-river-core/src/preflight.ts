@@ -9,6 +9,54 @@ export const PROTECTED_ANCHORS: Readonly<Record<string, readonly string[]>> = {
   advanced: ['#review-handoff'],
 };
 
+const FENCE_OPEN_RE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+
+/**
+ * 严格遵循 CommonMark 围栏配对律遍历所有非代码块行：
+ * 只有同字符（` 或 ~）、长度 ≥ 开启长度且闭合行不含 info string 时才关闭当前围栏。
+ */
+export function forEachNonFencedLine(
+  raw: string,
+  visitor: (line: string, index: number, lines: string[]) => boolean | void,
+): void {
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  let activeFence: {char: string; len: number} | null = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    const trimmed = line.trimStart();
+    if (!activeFence) {
+      const m = line.match(FENCE_OPEN_RE);
+      if (m?.[1]) {
+        const marker = m[1];
+        const char = marker[0]!;
+        const rest = trimmed.slice(marker.length);
+        // CommonMark: backtick info strings cannot contain backticks
+        if (char !== '`' || !rest.includes('`')) {
+          activeFence = {char, len: marker.length};
+          continue;
+        }
+      }
+      if (visitor(line, i, lines) === false) return;
+    } else {
+      const closeMatch = trimmed.match(new RegExp(`^(${activeFence.char}{${activeFence.len},})[ \\t]*$`));
+      if (closeMatch) {
+        activeFence = null;
+      }
+    }
+  }
+}
+
+export function mapNonFencedLines(raw: string, transform: (line: string) => string): string {
+  const lf = raw.replace(/\r\n?/g, '\n');
+  const lines = lf.split('\n');
+  forEachNonFencedLine(lf, (line, idx) => {
+    lines[idx] = transform(line);
+  });
+  return lines
+    .join('\n')
+    .replace(/\n+$/, m => (m.length > 0 && lines.some(l => l.length > 0) ? '\n' : ''));
+}
+
 export interface MdxSyntaxError {
   line: number | null;
   column: number | null;
@@ -21,7 +69,6 @@ function collectMdxImportedIdentifiers(body: string): Set<string> {
   for (const m of body.matchAll(importRe)) {
     const clause = (m[1] ?? '').trim();
     if (!clause) continue;
-    // Strip named block `{ a, b as c }`
     const namedMatch = clause.match(/\{([\s\S]*?)\}/);
     if (namedMatch?.[1]) {
       for (const part of namedMatch[1].split(',')) {
@@ -103,22 +150,10 @@ export function validateMdxSyntax(raw: string): {ok: boolean; errors: MdxSyntaxE
 }
 
 function stripFencedCode(markdown: string): string {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
   const out: string[] = [];
-  let fence = '';
-  for (const line of lines) {
-    const trimmed = line.trimStart();
-    if (!fence) {
-      const m = trimmed.match(/^(`{3,}|~{3,})/);
-      if (m) {
-        fence = m[1]!;
-        continue;
-      }
-      out.push(line);
-    } else if (new RegExp(`^${fence[0]}{${fence.length},}[ \\t]*$`).test(trimmed)) {
-      fence = '';
-    }
-  }
+  forEachNonFencedLine(markdown, line => {
+    out.push(line);
+  });
   return out.join('\n');
 }
 
@@ -145,70 +180,4 @@ export function checkProtectedAnchors(
   const present = extractExplicitAnchors(nextMarkdown);
   const missing = required.filter(anchor => !present.has(anchor));
   return {ok: missing.length === 0, required, missing};
-}
-
-export interface DiffLine {
-  type: 'unchanged' | 'added' | 'removed';
-  text: string;
-}
-
-export interface SimpleLineDiff {
-  addedCount: number;
-  removedCount: number;
-  lines: DiffLine[];
-}
-
-export function computeSimpleLineDiff(before: string, after: string): SimpleLineDiff {
-  const a = before.replace(/\r\n?/g, '\n').split('\n');
-  const b = after.replace(/\r\n?/g, '\n').split('\n');
-  const m = a.length;
-  const n = b.length;
-
-  // Bounded LCS for normal docs; fallback to line-by-line for huge inputs
-  if (m * n > 250_000) {
-    const lines: DiffLine[] = [
-      ...a.map(text => ({type: 'removed' as const, text})),
-      ...b.map(text => ({type: 'added' as const, text})),
-    ];
-    return {addedCount: b.length, removedCount: a.length, lines};
-  }
-
-  const dp: number[][] = Array.from({length: m + 1}, () => Array<number>(n + 1).fill(0));
-  for (let i = m - 1; i >= 0; i -= 1) {
-    for (let j = n - 1; j >= 0; j -= 1) {
-      dp[i]![j] = a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
-    }
-  }
-
-  const lines: DiffLine[] = [];
-  let i = 0;
-  let j = 0;
-  let addedCount = 0;
-  let removedCount = 0;
-  while (i < m && j < n) {
-    if (a[i] === b[j]) {
-      lines.push({type: 'unchanged', text: a[i]!});
-      i += 1;
-      j += 1;
-    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) {
-      lines.push({type: 'removed', text: a[i]!});
-      removedCount += 1;
-      i += 1;
-    } else {
-      lines.push({type: 'added', text: b[j]!});
-      addedCount += 1;
-      j += 1;
-    }
-  }
-  while (i < m) {
-    lines.push({type: 'removed', text: a[i]!});
-    removedCount += 1;
-    i += 1;
-  }
-  while (j < n) {
-    lines.push({type: 'added', text: b[j]!});
-    addedCount += 1;
-    j += 1;
-  }
-  return {addedCount, removedCount, lines};
 }

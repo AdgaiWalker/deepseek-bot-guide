@@ -1,14 +1,13 @@
+import {forEachNonFencedLine, mapNonFencedLines} from '@stream-river/core';
+
 /**
  * Milkdown Crepe Markdown 往返护栏、Frontmatter 拆分/合并与 MDX 壳层剥离工具：
- * - 保护任务清单 `- [ ]` / `- [x]` 不被 remark-stringify 转义为 `- \[ \]`
- * - 保护裸 URL（如 https://goodloop.si）不被转义为 https\://
- * - 豁免围栏代码块（含 ```prompt title="..."）与行内反引号内的原始文本
+ * - 复用 @stream-river/core 的 CommonMark 围栏状态机，彻底消除嵌套围栏误判
+ * - 保护任务清单 `- [ ]` / `- [x]` 与裸 URL 不被 remark-stringify 误转义
  * - 拆分与回拼 YAML frontmatter，保留未在表单中展示的既有字段
- * - 自动剥离 .mdx 的顶部壳层（import + <CopyPage>）与尾部系统区块（<ContentLog /> + 受保护锚点 + <KnowledgeLinks />），
- *   让复杂由系统承载，用户在画布里只写纯 Markdown 正文，永不因误删系统组件或锚点被拦截。
+ * - 自动剥离 .mdx 顶部壳层（import + <CopyPage>）与尾部系统区块，让作者只在画布写纯 Markdown
  */
 
-const FENCE_RE = /^(\s*)(`{3,}|~{3,})/;
 const ESCAPED_TASK_ITEM_RE = /^(\s*[-*+]\s+)\\\[([ xX])\\?\](\s+)/;
 const FRONTMATTER_RE = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/;
 const LEADING_H1_RE = /^#[ \t]+(.+?)[ \t]*(?:\n+|$)/;
@@ -28,38 +27,6 @@ function unescapeBareUrlsOutsideInlineCode(line: string): string {
     );
   }
   return parts.join('');
-}
-
-function mapNonFencedLines(raw: string, transform: (line: string) => string): string {
-  const lf = raw.replace(/\r\n?/g, '\n');
-  const lines = lf.split('\n');
-  let activeFence: {char: string; len: number} | null = null;
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]!;
-    const fenceMatch = line.match(FENCE_RE);
-    if (fenceMatch) {
-      const marker = fenceMatch[2]!;
-      const char = marker[0]!;
-      if (!activeFence) {
-        activeFence = {char, len: marker.length};
-      } else if (
-        activeFence.char === char &&
-        marker.length >= activeFence.len &&
-        line.trim() === char.repeat(marker.length)
-      ) {
-        activeFence = null;
-      }
-      continue;
-    }
-    if (!activeFence) {
-      lines[i] = transform(line);
-    }
-  }
-
-  return lines
-    .join('\n')
-    .replace(/\n+$/, m => (m.length > 0 && lines.some(l => l.length > 0) ? '\n' : ''));
 }
 
 export function normalizeMilkdownMarkdown(raw: string): string {
@@ -166,39 +133,34 @@ function isMdxLine(line: string): boolean {
 }
 
 function bodyContainsMdxSyntax(body: string): boolean {
-  let inFence = false;
-  for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
-    if (FENCE_RE.test(line)) {
-      inFence = !inFence;
-      continue;
+  let found = false;
+  forEachNonFencedLine(body, line => {
+    if (isMdxLine(line)) {
+      found = true;
+      return false;
     }
-    if (inFence) continue;
-    if (isMdxLine(line)) return true;
-  }
-  return false;
+  });
+  return found;
 }
 
 /**
- * 在 .mdx 正文中找到首个系统组件/受保护锚点起始行，将其及后续内容作为系统托管尾部（suffix）保护起来，
- * 让用户只在画布中编辑上方的纯 Markdown 导语/正文。
+ * 在 .mdx 正文中找到首个非代码块内的系统组件/受保护锚点起始行，
+ * 将其及后续内容作为系统托管尾部（suffix）保护起来。
  */
 function splitTrailingMdxSystemBlock(body: string): {prose: string; suffix: string} {
-  const lines = body.replace(/\r\n?/g, '\n').split('\n');
-  let inFence = false;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]!;
-    if (FENCE_RE.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
+  let splitIdx = -1;
+  let allLines: string[] = [];
+  forEachNonFencedLine(body, (line, idx, lines) => {
+    allLines = lines;
     if (isMdxLine(line)) {
-      const prose = lines.slice(0, i).join('\n').trimEnd();
-      const suffix = lines.slice(i).join('\n').replace(/^\n+/, '');
-      return {prose, suffix};
+      splitIdx = idx;
+      return false;
     }
-  }
-  return {prose: body, suffix: ''};
+  });
+  if (splitIdx < 0) return {prose: body, suffix: ''};
+  const prose = allLines.slice(0, splitIdx).join('\n').trimEnd();
+  const suffix = allLines.slice(splitIdx).join('\n').replace(/^\n+/, '');
+  return {prose, suffix};
 }
 
 export interface EditableDocumentParts {
@@ -231,7 +193,6 @@ export function splitEditableDocument(raw: string, ext: '.md' | '.mdx'): Editabl
       if (!bodyContainsMdxSyntax(restBody)) {
         return {title, fields, hasFrontmatter, editorBody: restBody, prefix, suffix: '', canUseWysiwyg: true};
       }
-      // 将尾部系统组件与受保护锚点托管至 suffix，让正文导语直接进 Milkdown，系统自动承压
       const {prose, suffix} = splitTrailingMdxSystemBlock(restBody);
       return {title, fields, hasFrontmatter, editorBody: prose, prefix, suffix, canUseWysiwyg: true};
     }
@@ -286,26 +247,27 @@ export function reassembleEditableDocument(parts: EditableDocumentParts, nextEdi
 }
 
 export function updateDocumentTitle(raw: string, ext: '.md' | '.mdx', nextTitle: string): string {
-  const cleanTitle = nextTitle.replace(/[\r\n]+/g, ' ');
+  const cleanTitle = nextTitle.replace(/[\r\n]+/g, ' ').trim();
+  const displayTitle = cleanTitle || '未命名';
   let updated = raw;
   const {frontmatterBlock, body} = splitFrontmatter(raw);
 
   if (frontmatterBlock) {
-    updated = updateFrontmatterFields(updated, {title: cleanTitle});
+    updated = updateFrontmatterFields(updated, {title: displayTitle});
   }
 
   const splitAfter = splitFrontmatter(updated);
   if (ext === '.mdx') {
     const shellMatch = splitAfter.body.match(MDX_SIMPLE_SHELL_RE);
     if (shellMatch?.[1]) {
-      const nextShell = shellMatch[1].replace(/^#[ \t]+.+?[ \t]*$/m, `# ${cleanTitle.trim() || '未命名'}`);
+      const nextShell = shellMatch[1].replace(/^#[ \t]+.+?[ \t]*$/m, () => `# ${displayTitle}`);
       return joinFrontmatter(splitAfter.frontmatterBlock, nextShell + splitAfter.body.slice(shellMatch[1].length));
     }
   } else if (LEADING_H1_RE.test(body)) {
-    const nextBody = splitAfter.body.replace(LEADING_H1_RE, `# ${cleanTitle.trim() || '未命名'}\n\n`);
+    const nextBody = splitAfter.body.replace(LEADING_H1_RE, () => `# ${displayTitle}\n\n`);
     return joinFrontmatter(splitAfter.frontmatterBlock, nextBody);
   } else if (!frontmatterBlock) {
-    return `# ${cleanTitle.trim() || '未命名'}\n\n${splitAfter.body}`;
+    return `# ${displayTitle}\n\n${splitAfter.body}`;
   }
 
   return updated;

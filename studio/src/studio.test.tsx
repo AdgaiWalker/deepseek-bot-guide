@@ -356,7 +356,7 @@ describe('Goodloop Studio prompt-page templates & preview', () => {
       <TreeDocsView state={MOCK_STATE} onReload={vi.fn(async () => {})} onStatus={vi.fn()} />,
     );
 
-    await waitFor(() => expect(getDocSpy).toHaveBeenCalledWith('first-task'));
+    await waitFor(() => expect(getDocSpy).toHaveBeenCalledWith('first-task', '.mdx'));
 
     // 切换到预览，验证 frontmatter 元信息条与 prompt 块渲染
     fireEvent.click(screen.getByRole('button', {name: '预览'}));
@@ -551,5 +551,44 @@ describe('Goodloop Studio Milkdown 往返护栏、单回车换行与切换防丢
 
     getDocSpy.mockRestore();
     mutateSpy.mockRestore();
+  });
+
+  it('真实反例 #1 与 #2 属性回归：嵌套围栏不吞正文、标题含 $$/$&/冒号往返恒等', () => {
+    // 反例 #1：````markdown 内嵌 ``` 与 JSX 组件不得被拆进 suffix
+    const nestedFenceMdx = [
+      '---',
+      'title: 示例',
+      '---',
+      '',
+      "import CopyPage from '@site/src/components/CopyPage';",
+      '',
+      '<CopyPage>',
+      '',
+      '# 示例',
+      '',
+      '</CopyPage>',
+      '',
+      '````markdown',
+      '```',
+      '<FakeComponent />',
+      '```',
+      '````',
+      '',
+      '围栏后的真实正文。',
+      '',
+    ].join('\n');
+    const parsed = splitEditableDocument(nestedFenceMdx, '.mdx');
+    expect(parsed.canUseWysiwyg).toBe(true);
+    expect(parsed.suffix).toBe('');
+    expect(parsed.editorBody).toContain('围栏后的真实正文。');
+
+    // 反例 #2：标题含 $$ / $& / 冒号 / 引号往返恒等
+    const baseMd = '---\ntitle: 旧标题\n---\n\n# 旧标题\n\n正文内容。\n';
+    for (const trickyTitle of ['成本 $$10', '引用 $& 原文', 'A: B "C"', '普通中文标题']) {
+      const updated = updateDocumentTitle(baseMd, '.md', trickyTitle);
+      const reparsed = splitEditableDocument(updated, '.md');
+      expect(reparsed.title).toBe(trickyTitle);
+      expect(reparsed.editorBody.trim()).toBe('正文内容。');
+    }
   });
 });

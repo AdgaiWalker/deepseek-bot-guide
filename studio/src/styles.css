@@ -947,86 +947,257 @@ body {
 }
 
 /* ==========================================================================
-   Frontmatter Bar & Milkdown Crepe Canvas
+   Editor Sheet & Milkdown Crepe Canvas (Aligned with iwalk.pro Admin)
    ========================================================================== */
-.frontmatter-bar {
-  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
-  border-radius: var(--ux-radius-outer);
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.frontmatter-toggle {
-  width: 100%;
+.editor-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.frontmatter-toggle:hover {
-  background: var(--surface-hover);
-}
-
-.frontmatter-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px 12px;
-  padding: 10px 12px 12px;
-  border-top: var(--ux-ring-hairline) solid var(--ux-border-subtle);
-  background: color-mix(in srgb, var(--surface-hover) 55%, var(--bg));
-}
-
-.frontmatter-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.milkdown-host {
-  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
-  border-radius: var(--ux-radius-outer);
-  background: var(--bg);
-  min-height: 440px;
-  padding: 8px 4px;
-}
-
-.milkdown-host .milkdown {
-  --crepe-color-background: var(--bg);
-  --crepe-color-on-background: var(--ink);
-  --crepe-color-surface: var(--surface-hover);
-  --crepe-color-on-surface: var(--ink);
-  --crepe-color-primary: var(--accent);
-  --crepe-font-default: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
-  --crepe-font-code: var(--mono);
-  background: transparent;
-}
-
-.milkdown-host .milkdown .ProseMirror {
-  min-height: 400px;
-  padding: 20px 36px 40px;
-  font-size: 15px;
-  line-height: 1.75;
-  outline: none;
-}
-
-.mdx-hint-bar {
-  padding: 7px 12px;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 12px;
 }
 
+.editor-menu {
+  position: relative;
+}
+
+.editor-menu > summary {
+  list-style: none;
+}
+
+.editor-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.editor-menu-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 148px;
+  padding: 5px;
+  background: var(--bg);
+  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  border-radius: var(--ux-radius-outer);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--ux-radius-inner);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.editor-menu-item:hover {
+  background: var(--surface-hover);
+}
+
+.editor-menu-item.is-danger {
+  color: var(--red);
+}
+
+.editor-sheet {
+  background: var(--bg);
+  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  border-radius: var(--ux-radius-outer);
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-raw-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: var(--surface-hover);
+  border-bottom: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  font-size: 12px;
+  border-top-left-radius: var(--ux-radius-outer);
+  border-top-right-radius: var(--ux-radius-outer);
+}
+
+input.editor-title-input {
+  width: 100%;
+  border: 0;
+  border-bottom: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  border-radius: var(--ux-radius-outer) var(--ux-radius-outer) 0 0;
+  padding: 20px 26px 14px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  background: transparent;
+  outline: none;
+}
+
+input.editor-title-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.editor-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 26px;
+  border-bottom: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  background: color-mix(in srgb, var(--surface-hover) 45%, var(--bg));
+  font-size: 12.5px;
+}
+
+.meta-pill-select,
+.editor-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: var(--ux-ring-hairline) solid var(--ux-border-subtle);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--ux-dur-snap) var(--ux-ease-out), border-color var(--ux-dur-snap) var(--ux-ease-out), background-color var(--ux-dur-snap) var(--ux-ease-out);
+}
+
+.meta-pill-select:hover:not(:disabled),
+.editor-pill-btn:hover {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+
+.meta-pill-select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.editor-pill-btn.is-active {
+  background: var(--surface-active);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.editor-sheet .cm-host {
+  border: 0;
+  border-radius: 0 0 var(--ux-radius-outer) var(--ux-radius-outer);
+  min-height: calc(100dvh - 280px);
+}
+
+.editor-sheet .cm-host .cm-editor {
+  min-height: calc(100dvh - 280px);
+  max-height: none;
+  padding: 8px 6px;
+}
+
+.editor-sheet-preview {
+  padding: 20px 26px 48px;
+  min-height: calc(100dvh - 280px);
+}
+
+.editor-loading {
+  width: 100%;
+  min-height: calc(100dvh - 280px);
+  padding: 18px 26px;
+}
+
+.walker-crepe {
+  position: relative;
+  min-height: calc(100dvh - 280px);
+}
+
+.walker-crepe .milkdown {
+  --crepe-color-background: var(--bg);
+  --crepe-color-on-background: var(--ink);
+  --crepe-color-surface: var(--surface-hover);
+  --crepe-color-surface-low: var(--bg);
+  --crepe-color-on-surface: var(--ink);
+  --crepe-color-on-surface-variant: var(--muted);
+  --crepe-color-outline: var(--ux-border-subtle);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-secondary: var(--surface-hover);
+  --crepe-color-on-secondary: var(--ink);
+  --crepe-color-inverse: var(--ink);
+  --crepe-color-on-inverse: var(--bg);
+  --crepe-color-inline-code: var(--accent);
+  --crepe-color-error: var(--red);
+  --crepe-color-hover: var(--surface-hover);
+  --crepe-color-selected: var(--surface-active);
+  --crepe-color-inline-area: var(--surface-hover);
+  --crepe-base-font-size: 15px;
+  --crepe-font-default: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  --crepe-font-title: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  --crepe-font-code: var(--mono);
+  background: transparent;
+  border-radius: 0 0 var(--ux-radius-outer) var(--ux-radius-outer);
+}
+
+.walker-crepe .milkdown .ProseMirror {
+  padding: 18px 26px 96px;
+  min-height: calc(100dvh - 280px);
+  font-size: 15px;
+  line-height: 1.8;
+  outline: none;
+}
+
+.walker-crepe .milkdown .ProseMirror h1 {
+  font-size: 1.65em;
+  font-weight: 700;
+  margin-top: 24px;
+  line-height: 1.3;
+}
+
+.walker-crepe .milkdown .ProseMirror h2 {
+  font-size: 1.38em;
+  font-weight: 700;
+  margin-top: 20px;
+  line-height: 1.35;
+}
+
+.walker-crepe .milkdown .ProseMirror h3 {
+  font-size: 1.18em;
+  font-weight: 600;
+  margin-top: 16px;
+  line-height: 1.4;
+}
+
+.walker-crepe .milkdown .ProseMirror p {
+  line-height: 1.8;
+  padding: 3px 0;
+}
+
+.walker-crepe .milkdown .ProseMirror span[data-type="hardbreak"]::before {
+  content: "\A";
+  white-space: pre;
+}
+
 @media (max-width: 900px) {
-  .milkdown-host .milkdown .ProseMirror {
-    padding: 16px 16px 32px;
+  input.editor-title-input {
+    padding: 14px 16px 10px;
+    font-size: 20px;
+  }
+  .editor-meta-strip {
+    padding: 8px 16px;
+  }
+  .walker-crepe .milkdown .ProseMirror,
+  .editor-sheet-preview {
+    padding: 14px 16px 36px;
   }
 }
 

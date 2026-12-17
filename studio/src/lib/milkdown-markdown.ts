@@ -1,14 +1,18 @@
 /**
- * Milkdown Crepe Markdown 往返护栏与 Frontmatter 拆分/合并工具：
+ * Milkdown Crepe Markdown 往返护栏、Frontmatter 拆分/合并与 MDX 壳层剥离工具：
  * - 保护任务清单 `- [ ]` / `- [x]` 不被 remark-stringify 转义为 `- \[ \]`
  * - 保护裸 URL（如 https://goodloop.si）不被转义为 https\://
  * - 豁免围栏代码块（含 ```prompt title="..."）与行内反引号内的原始文本
  * - 拆分与回拼 YAML frontmatter，保留未在表单中展示的既有字段
+ * - 对仅含顶部 import + <CopyPage> 壳层的 .mdx 文档（如 handbook.mdx），剥离壳层让正文直接进入 Milkdown 所见即所得画布
  */
 
 const FENCE_RE = /^(\s*)(`{3,}|~{3,})/;
 const ESCAPED_TASK_ITEM_RE = /^(\s*[-*+]\s+)\\\[([ xX])\\?\](\s+)/;
 const FRONTMATTER_RE = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/;
+const LEADING_H1_RE = /^#[ \t]+(.+?)[ \t]*(?:\n+|$)/;
+const MDX_SIMPLE_SHELL_RE =
+  /^((?:[ \t]*import\s+.+?\n)+\s*<CopyPage>\s*\n\s*#[ \t]+.+?[ \t]*\n\s*<\/CopyPage>[ \t]*\n?)/;
 
 export function unescapeTaskListMarker(line: string): string {
   return line.replace(ESCAPED_TASK_ITEM_RE, '$1[$2]$3');
@@ -150,4 +154,115 @@ export function updateFrontmatterFields(
 
   const nextBlock = nextLines.length > 0 ? `---\n${nextLines.join('\n')}\n---\n` : '';
   return joinFrontmatter(nextBlock, body);
+}
+
+function bodyContainsMdxSyntax(body: string): boolean {
+  let inFence = false;
+  for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
+    if (FENCE_RE.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (/^\s*(?:import|export)\s+/.test(line)) return true;
+    if (/<[A-Z][A-Za-z0-9]*(?:\s|\/?>)/.test(line)) return true;
+    if (/\{\/\*[\s\S]*?\*\/\}/.test(line)) return true;
+  }
+  return false;
+}
+
+export interface EditableDocumentParts {
+  title: string;
+  fields: Record<string, string>;
+  hasFrontmatter: boolean;
+  /** 可直接交由 Milkdown 所见即所得画布编辑的纯 Markdown 正文 */
+  editorBody: string;
+  /** 正文前方的壳层（frontmatter、顶部 # 标题，或简单 .mdx 的 import + <CopyPage>） */
+  prefix: string;
+  /** 是否允许进入 Milkdown 所见即所得画布 */
+  canUseWysiwyg: boolean;
+}
+
+export function splitEditableDocument(raw: string, ext: '.md' | '.mdx'): EditableDocumentParts {
+  const {frontmatterBlock, body, fields} = splitFrontmatter(raw);
+  const hasFrontmatter = Boolean(frontmatterBlock);
+
+  if (ext === '.mdx') {
+    const shellMatch = body.match(MDX_SIMPLE_SHELL_RE);
+    if (shellMatch?.[1]) {
+      const shell = shellMatch[1];
+      const restBody = body.slice(shell.length).replace(/^\n+/, '');
+      const h1InShell = shell.match(/^#[ \t]+(.+?)[ \t]*$/m)?.[1]?.trim() ?? '';
+      const title = fields.title || h1InShell;
+      const canUseWysiwyg = !bodyContainsMdxSyntax(restBody);
+      const prefix = frontmatterBlock ? `${frontmatterBlock}\n${shell}` : shell;
+      return {title, fields, hasFrontmatter, editorBody: restBody, prefix, canUseWysiwyg};
+    }
+    const h1 = body.match(/^#[ \t]+(.+?)[ \t]*$/m)?.[1]?.trim() ?? '';
+    return {
+      title: fields.title || h1,
+      fields,
+      hasFrontmatter,
+      editorBody: body,
+      prefix: frontmatterBlock,
+      canUseWysiwyg: !bodyContainsMdxSyntax(body),
+    };
+  }
+
+  // .md: 如果无 frontmatter 或正文以 `# 标题` 开头，把首行 H1 提取到顶部大标题输入框，避免画布里重复出现两遍标题
+  const h1Match = body.match(LEADING_H1_RE);
+  if (h1Match?.[1]) {
+    const h1Title = h1Match[1].trim();
+    const restBody = body.slice(h1Match[0].length);
+    const title = fields.title || h1Title;
+    const h1Prefix = `# ${title}\n\n`;
+    const prefix = frontmatterBlock ? `${frontmatterBlock}\n${h1Prefix}` : h1Prefix;
+    return {title, fields, hasFrontmatter, editorBody: restBody, prefix, canUseWysiwyg: true};
+  }
+
+  return {
+    title: fields.title || '',
+    fields,
+    hasFrontmatter,
+    editorBody: body,
+    prefix: frontmatterBlock ? `${frontmatterBlock}\n` : '',
+    canUseWysiwyg: true,
+  };
+}
+
+export function reassembleEditableDocument(parts: EditableDocumentParts, nextEditorBody: string): string {
+  const cleanBody = nextEditorBody.replace(/\r\n?/g, '\n').replace(/^\n+/, '');
+  if (!parts.prefix) {
+    return cleanBody.endsWith('\n') || !cleanBody ? cleanBody : `${cleanBody}\n`;
+  }
+  const prefix = parts.prefix.endsWith('\n') ? parts.prefix : `${parts.prefix}\n`;
+  if (!cleanBody) return prefix;
+  return `${prefix}${cleanBody.endsWith('\n') ? cleanBody : `${cleanBody}\n`}`;
+}
+
+export function updateDocumentTitle(raw: string, ext: '.md' | '.mdx', nextTitle: string): string {
+  const cleanTitle = nextTitle.replace(/[\r\n]+/g, ' ');
+  let updated = raw;
+  const {frontmatterBlock, body} = splitFrontmatter(raw);
+
+  if (frontmatterBlock) {
+    updated = updateFrontmatterFields(updated, {title: cleanTitle});
+  }
+
+  // 同步更新正文中的主 H1（包含 <CopyPage> 内的 # 标题，或无 frontmatter 时的首行 # 标题）
+  const splitAfter = splitFrontmatter(updated);
+  if (ext === '.mdx') {
+    const shellMatch = splitAfter.body.match(MDX_SIMPLE_SHELL_RE);
+    if (shellMatch?.[1]) {
+      const nextShell = shellMatch[1].replace(/^#[ \t]+.+?[ \t]*$/m, `# ${cleanTitle.trim() || '未命名'}`);
+      return joinFrontmatter(splitAfter.frontmatterBlock, nextShell + splitAfter.body.slice(shellMatch[1].length));
+    }
+  } else if (LEADING_H1_RE.test(body)) {
+    const nextBody = splitAfter.body.replace(LEADING_H1_RE, `# ${cleanTitle.trim() || '未命名'}\n\n`);
+    return joinFrontmatter(splitAfter.frontmatterBlock, nextBody);
+  } else if (!frontmatterBlock) {
+    return `# ${cleanTitle.trim() || '未命名'}\n\n${splitAfter.body}`;
+  }
+
+  return updated;
 }

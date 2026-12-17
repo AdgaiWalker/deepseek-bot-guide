@@ -13,8 +13,8 @@ import {
   Eye,
   FilePlus,
   FolderPlus,
-  Info,
   Lock,
+  MoreHorizontal,
   Pencil,
   PenLine,
   RotateCcw,
@@ -26,14 +26,18 @@ import {
 } from 'lucide-react';
 import {StudioApiError, studioApi, type StudioDocDetail, type StudioRepoState} from '../api.ts';
 import {CodeEditor} from '../components/CodeEditor.tsx';
-import {FrontmatterBar} from '../components/FrontmatterBar.tsx';
 import {
   buildDocTemplate,
   defaultTemplateForGroup,
   DOC_TEMPLATES,
   type DocTemplateId,
 } from '../doc-templates.ts';
-import {joinFrontmatter, splitFrontmatter} from '../lib/milkdown-markdown.ts';
+import {
+  reassembleEditableDocument,
+  splitEditableDocument,
+  updateDocumentTitle,
+  updateFrontmatterFields,
+} from '../lib/milkdown-markdown.ts';
 import {
   canLeaveGroup,
   deleteEmptyGroupInTree,
@@ -162,6 +166,7 @@ export function TreeDocsView({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const slugInputRef = useRef<HTMLInputElement>(null);
   const groupInputRef = useRef<HTMLInputElement>(null);
+  const moreMenuRef = useRef<HTMLDetailsElement>(null);
   const lastCompositionEndRef = useRef<number>(-1);
   const formErrorId = useId();
 
@@ -173,6 +178,16 @@ export function TreeDocsView({
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
+
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (moreMenuRef.current?.open && !moreMenuRef.current.contains(e.target as Node)) {
+        moreMenuRef.current.open = false;
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, []);
 
   useEffect(() => {
     if (!selectedDocId) return;
@@ -188,10 +203,9 @@ export function TreeDocsView({
         setDraftText(detail.raw);
         if (detail.source) {
           setViewMode('preview');
-        } else if (detail.ext === '.mdx') {
-          setViewMode('source');
         } else {
-          setViewMode('wysiwyg');
+          const parsed = splitEditableDocument(detail.raw, detail.ext);
+          setViewMode(parsed.canUseWysiwyg ? 'wysiwyg' : 'source');
         }
       })
       .catch(err => {
@@ -209,12 +223,15 @@ export function TreeDocsView({
   const docCanLeave = canLeaveGroup(docLoc);
   const isDirty = Boolean(docDetail && !docDetail.source && draftText !== docDetail.raw);
   const isStreamSourced = Boolean(docDetail?.source);
-  const isMdxDoc = docDetail?.ext === '.mdx';
   const canDeleteNative = Boolean(
     docDetail && !isStreamSourced && docDetail.protectedAnchors.length === 0 && docCanLeave,
   );
 
-  const splitDoc = useMemo(() => splitFrontmatter(draftText), [draftText]);
+  const editableDoc = useMemo(
+    () => (docDetail ? splitEditableDocument(draftText, docDetail.ext) : null),
+    [docDetail, draftText],
+  );
+  const canUseWysiwyg = Boolean(editableDoc?.canUseWysiwyg && !isStreamSourced);
 
   const mdxCheck = useMemo(() => {
     if (!docDetail || docDetail.ext !== '.mdx') return {ok: true, errors: []};
@@ -282,6 +299,10 @@ export function TreeDocsView({
     setFormError(null);
     setInvalidField(null);
     setTemplateTouched(false);
+  };
+
+  const closeMoreMenu = () => {
+    if (moreMenuRef.current) moreMenuRef.current.open = false;
   };
 
   const handleSelectDoc = (nextDocId: string) => {
@@ -530,6 +551,10 @@ export function TreeDocsView({
     } finally {
       setSaving(false);
     }
+  };
+
+  const patchMetaField = (key: string, value: string) => {
+    setDraftText(prev => updateFrontmatterFields(prev, {[key]: value}));
   };
 
   return (
@@ -844,34 +869,19 @@ export function TreeDocsView({
       </aside>
 
       <section className="studio-canvas" data-user-dirty={isDirty ? 'true' : undefined}>
-        {loadingDoc || !docDetail ? (
+        {loadingDoc || !docDetail || !editableDoc ? (
           <div className="stack" aria-busy="true">
             <div className="ux-skeleton" style={{height: 24, width: 200}} />
-            <div className="ux-skeleton" style={{height: 280, width: '100%'}} />
+            <div className="ux-skeleton" style={{height: 360, width: '100%'}} />
           </div>
         ) : (
           <>
-            <div className="doc-toolbar">
+            {/* 顶部精简操作栏（对齐个人博客 ContentEditorHeader） */}
+            <div className="editor-bar">
               <div className="row" style={{gap: 8}}>
-                <h1 className="doc-title-path">
-                  {titleByDoc.get(docDetail.docId) ?? docDetail.docId}
-                </h1>
+                <span className="muted mono">{docDetail.docId}{docDetail.ext}</span>
                 {docLoc ? (
                   <div className="row" style={{gap: 2}}>
-                    <select
-                      className="select-inline"
-                      aria-label="所属分组"
-                      value={docLoc.groupId}
-                      disabled={saving || !docCanLeave}
-                      title={!docCanLeave ? '顶层栏目至少需保留 1 篇文档，无法移出' : '调整所属分组'}
-                      onChange={e => void handleMoveGroup(e.target.value)}
-                    >
-                      {groups.map(g => (
-                        <option key={g.id} value={g.id}>
-                          {g.label}
-                        </option>
-                      ))}
-                    </select>
                     <button
                       type="button"
                       className="btn btn-icon ux-btn-squish"
@@ -899,43 +909,6 @@ export function TreeDocsView({
               <div className="row" style={{gap: 6}}>
                 {!isStreamSourced ? (
                   <>
-                    <div className="segmented" role="group" aria-label="视图模式">
-                      {!isMdxDoc ? (
-                        <button
-                          type="button"
-                          className={`segmented-btn ${viewMode === 'wysiwyg' ? 'is-active' : ''}`}
-                          onClick={() => setViewMode('wysiwyg')}
-                        >
-                          <PenLine size={13} aria-hidden="true" />
-                          所见即所得
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className={`segmented-btn ${viewMode === 'source' ? 'is-active' : ''}`}
-                        onClick={() => setViewMode('source')}
-                      >
-                        <Code2 size={13} aria-hidden="true" />
-                        源码
-                      </button>
-                      <button
-                        type="button"
-                        className={`segmented-btn ${viewMode === 'preview' ? 'is-active' : ''}`}
-                        onClick={() => setViewMode('preview')}
-                      >
-                        <Eye size={13} aria-hidden="true" />
-                        预览
-                      </button>
-                      <button
-                        type="button"
-                        className={`segmented-btn ${viewMode === 'split' ? 'is-active' : ''}`}
-                        onClick={() => setViewMode('split')}
-                      >
-                        <Columns2 size={13} aria-hidden="true" />
-                        分屏
-                      </button>
-                    </div>
-
                     {isDirty ? (
                       <>
                         <button
@@ -958,34 +931,66 @@ export function TreeDocsView({
                       </>
                     ) : null}
 
-                    {canDeleteNative ? (
-                      confirmRemove ? (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-danger ux-btn-squish"
-                            disabled={saving}
-                            onClick={() => void handleRemoveDoc(docDetail.docId)}
-                          >
-                            确认删除
-                          </button>
-                          <button type="button" className="btn" onClick={() => setConfirmRemove(false)}>
-                            取消
-                          </button>
-                        </>
-                      ) : (
+                    {confirmRemove && canDeleteNative ? (
+                      <>
                         <button
                           type="button"
-                          className="btn btn-icon btn-danger ux-btn-squish"
-                          aria-label="删除文档"
-                          title="永久删除此文档并移出目录"
+                          className="btn btn-danger ux-btn-squish"
                           disabled={saving}
-                          onClick={() => setConfirmRemove(true)}
+                          onClick={() => void handleRemoveDoc(docDetail.docId)}
                         >
-                          <Trash2 size={15} aria-hidden="true" />
+                          确认删除
                         </button>
-                      )
-                    ) : null}
+                        <button type="button" className="btn" onClick={() => setConfirmRemove(false)}>
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <details ref={moreMenuRef} className="editor-menu">
+                        <summary className="btn btn-icon" aria-label="更多操作">
+                          <MoreHorizontal size={16} aria-hidden="true" />
+                        </summary>
+                        <div className="editor-menu-pop" role="menu">
+                          {canUseWysiwyg ? (
+                            <button
+                              type="button"
+                              className="editor-menu-item"
+                              onClick={() => {
+                                closeMoreMenu();
+                                setViewMode(m => (m === 'source' ? 'wysiwyg' : 'source'));
+                              }}
+                            >
+                              {viewMode === 'source' ? <PenLine size={14} aria-hidden="true" /> : <Code2 size={14} aria-hidden="true" />}
+                              {viewMode === 'source' ? '返回画布' : '源码模式'}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="editor-menu-item"
+                            onClick={() => {
+                              closeMoreMenu();
+                              setViewMode(m => (m === 'split' ? (canUseWysiwyg ? 'wysiwyg' : 'source') : 'split'));
+                            }}
+                          >
+                            <Columns2 size={14} aria-hidden="true" />
+                            {viewMode === 'split' ? '退出分屏' : '分屏对照'}
+                          </button>
+                          {canDeleteNative ? (
+                            <button
+                              type="button"
+                              className="editor-menu-item is-danger"
+                              onClick={() => {
+                                closeMoreMenu();
+                                setConfirmRemove(true);
+                              }}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              删除文档
+                            </button>
+                          ) : null}
+                        </div>
+                      </details>
+                    )}
                   </>
                 ) : (
                   <div className="row" style={{gap: 6}} data-testid="stream-readonly-banner">
@@ -1078,15 +1083,6 @@ export function TreeDocsView({
               </div>
             ) : null}
 
-            {isMdxDoc && !isStreamSourced ? (
-              <div className="diag-bar mdx-hint-bar">
-                <span className="row muted" style={{fontSize: 12.5}}>
-                  <Info size={13} aria-hidden="true" />
-                  此文档包含 MDX 组件（.mdx），已启用源码编辑并自动校验组件 import 与标签闭合。
-                </span>
-              </div>
-            ) : null}
-
             {!anchorCheck.ok ? (
               <div className="diag-bar err" role="alert" data-testid="anchor-health-badge">
                 <span className="row">
@@ -1105,52 +1101,161 @@ export function TreeDocsView({
               </div>
             ) : null}
 
+            {/* 一体化写作纸张画布（对齐个人博客 .editor-sheet） */}
             {viewMode === 'split' && !isStreamSourced ? (
               <div className="editor-split">
-                <CodeEditor
-                  value={draftText}
-                  readOnly={false}
-                  onChange={setDraftText}
-                  onSave={() => void handleSave()}
-                />
-                <article
-                  className="preview-pane"
-                  aria-label="预览"
-                  dangerouslySetInnerHTML={{__html: previewHtml}}
-                />
-              </div>
-            ) : viewMode === 'preview' || isStreamSourced ? (
-              <article
-                className="preview-pane"
-                aria-label="预览"
-                dangerouslySetInnerHTML={{__html: previewHtml}}
-              />
-            ) : viewMode === 'wysiwyg' && !isMdxDoc ? (
-              <div className="stack" style={{gap: 12}}>
-                <FrontmatterBar raw={draftText} onChange={setDraftText} />
-                <Suspense
-                  fallback={
-                    <div className="stack" aria-busy="true">
-                      <div className="ux-skeleton" style={{height: 360, width: '100%'}} />
-                    </div>
-                  }
-                >
-                  <LazyMilkdownEditor
-                    key={docDetail.docId}
-                    value={splitDoc.body}
-                    onChange={nextBody => setDraftText(joinFrontmatter(splitDoc.frontmatterBlock, nextBody))}
+                <div className="editor-sheet">
+                  <div className="editor-raw-banner">
+                    <span className="muted">源码</span>
+                    {canUseWysiwyg ? (
+                      <button type="button" className="editor-pill-btn" onClick={() => setViewMode('wysiwyg')}>
+                        返回画布
+                      </button>
+                    ) : null}
+                  </div>
+                  <CodeEditor
+                    value={draftText}
+                    readOnly={false}
+                    onChange={setDraftText}
                     onSave={() => void handleSave()}
-                    ariaLabel={`${titleByDoc.get(docDetail.docId) ?? docDetail.docId} 正文`}
                   />
-                </Suspense>
+                </div>
+                <div className="editor-sheet" style={{padding: '20px 26px'}}>
+                  <article
+                    className="preview-pane"
+                    aria-label="预览"
+                    dangerouslySetInnerHTML={{__html: previewHtml}}
+                  />
+                </div>
               </div>
             ) : (
-              <CodeEditor
-                value={draftText}
-                readOnly={false}
-                onChange={setDraftText}
-                onSave={() => void handleSave()}
-              />
+              <div className="editor-sheet">
+                {!isStreamSourced ? (
+                  <>
+                    <input
+                      type="text"
+                      className="editor-title-input"
+                      aria-label="文档标题"
+                      placeholder="无标题"
+                      value={editableDoc.title}
+                      onChange={e =>
+                        setDraftText(prev => updateDocumentTitle(prev, docDetail.ext, e.target.value))
+                      }
+                    />
+                    <div className="editor-meta-strip">
+                      {docLoc ? (
+                        <select
+                          className="meta-pill-select"
+                          aria-label="所属分组"
+                          value={docLoc.groupId}
+                          disabled={saving || !docCanLeave}
+                          title={!docCanLeave ? '顶层栏目至少需保留 1 篇文档，无法移出' : '调整所属分组'}
+                          onChange={e => void handleMoveGroup(e.target.value)}
+                        >
+                          {groups.map(g => (
+                            <option key={g.id} value={g.id}>
+                              {g.label}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+
+                      {editableDoc.hasFrontmatter ? (
+                        <>
+                          <select
+                            className="meta-pill-select"
+                            aria-label="阶段"
+                            value={editableDoc.fields.stage ?? ''}
+                            onChange={e => patchMetaField('stage', e.target.value)}
+                          >
+                            <option value="">阶段</option>
+                            <option value="give">先用上</option>
+                            <option value="grow">接着练</option>
+                            <option value="co-create">一起解</option>
+                          </select>
+                          <select
+                            className="meta-pill-select"
+                            aria-label="类型"
+                            value={editableDoc.fields.kind ?? ''}
+                            onChange={e => patchMetaField('kind', e.target.value)}
+                          >
+                            <option value="">类型</option>
+                            <option value="prompt">可复制提示词</option>
+                            <option value="tool">实践工具</option>
+                            <option value="material">实践资料</option>
+                            <option value="problem">共创议题</option>
+                          </select>
+                          <select
+                            className="meta-pill-select"
+                            aria-label="状态"
+                            value={editableDoc.fields.status ?? ''}
+                            onChange={e => patchMetaField('status', e.target.value)}
+                          >
+                            <option value="">状态</option>
+                            <option value="verified">已实测</option>
+                            <option value="testing">实测中</option>
+                            <option value="draft">草稿框架</option>
+                            <option value="archived">已归档</option>
+                          </select>
+                        </>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        className={`editor-pill-btn ${viewMode === 'preview' ? 'is-active' : ''}`}
+                        onClick={() =>
+                          setViewMode(m => (m === 'preview' ? (canUseWysiwyg ? 'wysiwyg' : 'source') : 'preview'))
+                        }
+                      >
+                        <Eye size={13} aria-hidden="true" />
+                        <span>预览</span>
+                      </button>
+
+                      {canUseWysiwyg ? (
+                        <button
+                          type="button"
+                          className={`editor-pill-btn ${viewMode === 'source' ? 'is-active' : ''}`}
+                          onClick={() => setViewMode(m => (m === 'source' ? 'wysiwyg' : 'source'))}
+                        >
+                          <Code2 size={13} aria-hidden="true" />
+                          <span>{viewMode === 'source' ? '画布' : '源码'}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </>
+                ) : null}
+
+                {viewMode === 'preview' || isStreamSourced ? (
+                  <article
+                    className="preview-pane editor-sheet-preview"
+                    aria-label="预览"
+                    dangerouslySetInnerHTML={{__html: previewHtml}}
+                  />
+                ) : viewMode === 'wysiwyg' && canUseWysiwyg ? (
+                  <Suspense
+                    fallback={
+                      <div className="editor-loading" aria-busy="true">
+                        <div className="ux-skeleton" style={{height: 360, width: '100%'}} />
+                      </div>
+                    }
+                  >
+                    <LazyMilkdownEditor
+                      key={docDetail.docId}
+                      value={editableDoc.editorBody}
+                      onChange={nextBody => setDraftText(reassembleEditableDocument(editableDoc, nextBody))}
+                      onSave={() => void handleSave()}
+                      ariaLabel={`${editableDoc.title || docDetail.docId} 正文`}
+                    />
+                  </Suspense>
+                ) : (
+                  <CodeEditor
+                    value={draftText}
+                    readOnly={false}
+                    onChange={setDraftText}
+                    onSave={() => void handleSave()}
+                  />
+                )}
+              </div>
             )}
           </>
         )}

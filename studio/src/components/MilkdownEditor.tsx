@@ -20,6 +20,8 @@ import '@milkdown/crepe/theme/common/table.css';
 import '@milkdown/crepe/theme/common/toolbar.css';
 import '@milkdown/crepe/theme/frame.css';
 import {editorViewCtx} from '@milkdown/kit/core';
+import {TextSelection} from '@milkdown/kit/prose/state';
+import type {EditorView} from '@milkdown/kit/prose/view';
 import {insert as insertMarkdownMacro, replaceAll} from '@milkdown/kit/utils';
 import {normalizeMilkdownMarkdown} from '../lib/milkdown-markdown.ts';
 
@@ -28,6 +30,16 @@ const PROMPT_ICON_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>';
 
 const normalizeTrailingNewlines = (s: string) => s.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+
+function ensureTrailingParagraph(view: EditorView): void {
+  const {state} = view;
+  const last = state.doc.lastChild;
+  if (last && last.type.name === 'paragraph') return;
+  const paragraphType = state.schema.nodes.paragraph;
+  if (!paragraphType) return;
+  const tr = state.tr.insert(state.doc.content.size, paragraphType.create());
+  view.dispatch(tr);
+}
 
 export function MilkdownEditor({
   value,
@@ -107,7 +119,9 @@ export function MilkdownEditor({
         .mounted(ctx => {
           if (disposed) return;
           try {
-            ctx.get(editorViewCtx).dom.setAttribute('aria-label', ariaLabelRef.current);
+            const view = ctx.get(editorViewCtx);
+            view.dom.setAttribute('aria-label', ariaLabelRef.current);
+            ensureTrailingParagraph(view);
           } catch {
             // ignore unmounted view
           }
@@ -158,6 +172,9 @@ export function MilkdownEditor({
     syncingExternalRef.current = true;
     try {
       crepe.editor.action(replaceAll(value, true));
+      crepe.editor.action(ctx => {
+        ensureTrailingParagraph(ctx.get(editorViewCtx));
+      });
     } finally {
       syncingExternalRef.current = false;
     }
@@ -166,8 +183,31 @@ export function MilkdownEditor({
   return (
     <div
       ref={hostRef}
-      className="milkdown-host"
+      className="walker-crepe"
       data-testid="milkdown-editor"
+      onMouseDown={e => {
+        if (e.button !== 0) return;
+        const crepe = crepeRef.current;
+        if (!crepe || !readyRef.current) return;
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
+        if (
+          target === hostRef.current ||
+          target.classList.contains('milkdown') ||
+          target.classList.contains('ProseMirror')
+        ) {
+          crepe.editor.action(ctx => {
+            const view = ctx.get(editorViewCtx);
+            const lastChildEl = view.dom.lastElementChild;
+            if (lastChildEl && e.clientY <= lastChildEl.getBoundingClientRect().bottom) return;
+            e.preventDefault();
+            ensureTrailingParagraph(view);
+            const endSel = TextSelection.atEnd(view.state.doc);
+            view.dispatch(view.state.tr.setSelection(endSel).scrollIntoView());
+            view.focus();
+          });
+        }
+      }}
       onCompositionEnd={() => {
         lastCompositionEndRef.current = performance.now();
       }}

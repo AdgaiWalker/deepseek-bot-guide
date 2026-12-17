@@ -19,6 +19,9 @@ import {
   joinFrontmatter,
   normalizeMilkdownMarkdown,
   splitFrontmatter,
+  reassembleEditableDocument,
+  splitEditableDocument,
+  updateDocumentTitle,
   updateFrontmatterFields,
 } from './lib/milkdown-markdown.ts';
 import {IngestWorkbench} from './views/IngestWorkbench.tsx';
@@ -446,5 +449,64 @@ describe('Goodloop Studio Milkdown 往返护栏、单回车换行与切换防丢
     expect(screen.queryByTestId('unsaved-switch-guard')).toBeNull();
 
     getDocSpy.mockRestore();
+  });
+
+  it('splitEditableDocument / updateDocumentTitle 支持 handbook.mdx 壳层剥离、log.mdx 源码回退与无 frontmatter 文档标题直编', () => {
+    const handbookMdx = [
+      '---',
+      'title: 这本手册怎么读',
+      'hide_title: true',
+      '---',
+      '',
+      "import CopyPage from '@site/src/components/CopyPage';",
+      '',
+      '<CopyPage>',
+      '',
+      '# 这本手册怎么读',
+      '',
+      '</CopyPage>',
+      '第一段正文。',
+      '',
+    ].join('\n');
+
+    const hb = splitEditableDocument(handbookMdx, '.mdx');
+    expect(hb.canUseWysiwyg).toBe(true);
+    expect(hb.title).toBe('这本手册怎么读');
+    expect(hb.editorBody.trim()).toBe('第一段正文。');
+
+    const hbEdited = reassembleEditableDocument(hb, '改后的正文。');
+    expect(hbEdited).toContain("import CopyPage from '@site/src/components/CopyPage';");
+    expect(hbEdited).toContain('<CopyPage>');
+    expect(hbEdited).toContain('改后的正文。');
+
+    const hbRetitled = updateDocumentTitle(handbookMdx, '.mdx', '新手册标题');
+    expect(hbRetitled).toContain('title: 新手册标题');
+    expect(hbRetitled).toContain('# 新手册标题');
+
+    const logMdx = [
+      '---',
+      'title: 日志',
+      '---',
+      '',
+      "import ContentLog from '@site/src/components/ContentLog';",
+      "import CopyPage from '@site/src/components/CopyPage';",
+      '',
+      '<CopyPage>',
+      '',
+      '# 日志',
+      '',
+      '</CopyPage>',
+      '',
+      '<ContentLog />',
+      '',
+    ].join('\n');
+    expect(splitEditableDocument(logMdx, '.mdx').canUseWysiwyg).toBe(false);
+
+    const infoMd = '# 信息\n\n拟建设子栏。\n';
+    const info = splitEditableDocument(infoMd, '.md');
+    expect(info.canUseWysiwyg).toBe(true);
+    expect(info.title).toBe('信息');
+    expect(info.editorBody.trim()).toBe('拟建设子栏。');
+    expect(updateDocumentTitle(infoMd, '.md', '情报中心')).toContain('# 情报中心');
   });
 });

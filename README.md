@@ -64,7 +64,7 @@ The concrete task I want to get off my plate today is: [describe one repetitive 
 ## 开源与内容授权 · Dual License
 
 - **软件源码（Software Code）**：[`src/`](./src/)、[`plugins/`](./plugins/)、[`scripts/`](./scripts/)、[`packages/`](./packages/)、[`worker/`](./worker/)、[`studio/`](./studio/)、[`proofs/`](./proofs/) 与测试配置采用 **[MIT License](./LICENSE)**。
-- **文档与编排资产（Content & Media）**：[`docs/`](./docs/)、[`i18n/`](./i18n/)、[`content/goodloop-tree.json`](./content/goodloop-tree.json) 与 [`static/`](./static/) 采用 **[CC BY-NC-SA 4.0 + 免费商业使用附加授权](./LICENSE-CONTENT)**（保留署名与原文出处即可免费商用，禁止冒充原作者或用于欺诈）。
+- **文档与文字内容（Content & Media）**：[`docs/`](./docs/)、[`i18n/`](./i18n/)、[`content/goodloop-tree.json`](./content/goodloop-tree.json) 与 [`static/`](./static/) 采用 **[CC BY-NC-SA 4.0](./LICENSE-CONTENT)**——公开免费阅读，允许个人学习与署名非商业转发/改编，**禁止未经书面授权的商业使用**。
 
 <details>
 <summary>本地开发与形式化验证 · Local Development & Verification (Node 24)</summary>

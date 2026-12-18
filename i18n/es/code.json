@@ -612,16 +612,19 @@
     "message": "Esta página aún no está traducida al español; se muestra el texto original en chino simplificado."
   },
   "doc.license.aria": {
-    "message": "Licencia y autorización comercial"
+    "message": "Licencia y derechos de autor"
   },
   "doc.license.prefix": {
-    "message": "Esta obra está bajo la licencia "
+    "message": "El contenido escrito de este sitio está bajo la licencia "
   },
   "doc.license.suffix": {
     "message": ". "
   },
   "doc.license.grant": {
-    "message": "Autorización comercial adicional: defiendo el acceso abierto al conocimiento y concedo a cualquier persona permiso gratuito para uso comercial de esta obra, siempre que se mantenga la atribución y el enlace a la fuente original. Me reservo el derecho de revocar esta autorización comercial en casos de fraude, suplantación o infracción maliciosa."
+    "message": "Es de lectura gratuita y se permite su uso y difusión no comercial manteniendo la atribución, el enlace a la fuente original y la misma licencia. Queda prohibido el uso comercial sin autorización previa por escrito. El código fuente del sitio se licencia por separado bajo MIT."
+  },
+  "footer.licenseNotice": {
+    "message": "Licencia del contenido"
   },
   "copyPage.hint": {
     "message": "Copia esta página en Markdown para pegarla en cualquier herramienta de IA como prompt o contexto"

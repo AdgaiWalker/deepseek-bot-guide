@@ -612,16 +612,16 @@
     "message": "This page is not yet translated into English; showing the original Simplified Chinese text."
   },
   "doc.license.aria": {
-    "message": "License and commercial grant"
+    "message": "Content license and copyright"
   },
   "doc.license.prefix": {
-    "message": "This work is licensed under "
+    "message": "Written content on this site is licensed under "
   },
   "doc.license.suffix": {
     "message": ". "
   },
   "doc.license.grant": {
-    "message": "Additional commercial grant: I advocate for open knowledge and grant everyone free commercial use of this work, provided attribution and the original source link are kept. I reserve the right to revoke this commercial grant in cases of fraud, impersonation, or malicious infringement."
+    "message": "Free to read, learn from, and share non-commercially with attribution, a link to the original source, and the same license. Commercial use is not permitted without prior written permission. Site source code is licensed separately under MIT."
   },
   "copyPage.hint": {
     "message": "Copy this page as Markdown to paste into any AI tool as a prompt or context"
@@ -680,8 +680,8 @@
   "about.streams.connect": {
     "message": "Connect your blog"
   },
-  "footer.commercialGrant": {
-    "message": "Free commercial grant"
+  "footer.licenseNotice": {
+    "message": "Content license"
   },
   "search.requestTopic": {
     "message": "Request this topic →"

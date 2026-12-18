@@ -17,7 +17,7 @@ export default function FooterCopyrightWrapper(props: Props) {
       </a>
       <span className="footer__sep-static" aria-hidden="true">·</span>
       <Link to="/about#license">
-        {translate({id: 'footer.commercialGrant', message: '免费商业授权'})}
+        {translate({id: 'footer.licenseNotice', message: '版权说明'})}
       </Link>
       <span className="footer__sep" aria-hidden="true">·</span>
       <button

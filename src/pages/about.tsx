@@ -78,9 +78,9 @@ export default function About() {
               {translate({id: 'about.streams.connect', message: '接入你的博客'})}
             </a>
           </aside>
-          <aside id="license" className={s.license} aria-label={translate({id: 'doc.license.aria', message: '版权与授权声明'})}>
+          <aside id="license" className={s.license} aria-label={translate({id: 'doc.license.aria', message: '版权与使用说明'})}>
             <p>
-              {translate({id: 'doc.license.prefix', message: '本作品采用 '})}
+              {translate({id: 'doc.license.prefix', message: '本站文字内容采用 '})}
               <a
                 href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
                 target="_blank"
@@ -91,7 +91,7 @@ export default function About() {
               {translate({
                 id: 'doc.license.grant',
                 message:
-                  '附加商业授权：我倡导知识的公开流动，本人在此向所有人免费开放本作品的商业使用授权，只需保留署名与原文出处；如被用于欺诈、冒充原作者或恶意侵权，本人保留终止该商业授权的权利。',
+                  '内容公开免费阅读，允许个人学习及署名、保留原文出处并按相同方式共享的非商业转载；未经作者书面许可，禁止任何形式的商业使用。网站源码另行以 MIT 协议开源。',
               })}
             </p>
           </aside>
